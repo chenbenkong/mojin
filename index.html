@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>摸金探穴</title>
+    <style>
+        body { margin: 0; overflow: hidden; background: #050505; touch-action: none; font-family: 'Courier New', monospace; user-select: none; -webkit-user-select: none; }
+        canvas { display: block; }
+        
+        /* UI Layer */
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; }
+        
+        /* Joystick (Touch Only) */
+        #joystick-zone { 
+            position: absolute; bottom: 70px; right: 70px; width: 160px; height: 160px; 
+            pointer-events: auto; border: 2px solid rgba(255,255,255,0.2); 
+            border-radius: 50%; background: radial-gradient(circle, rgba(0,0,0,0) 0%, rgba(0,0,0,0.5) 100%); 
+            transition: all 0.3s ease; display: none; opacity: 0.8;
+        }
+        @media (pointer: coarse) { #joystick-zone { display: block; } }
+        #joystick-zone:hover { opacity: 0.9; }
+        #joystick-knob { 
+            position: absolute; top: 50%; left: 50%; width: 60px; height: 60px; 
+            background: rgba(180, 140, 90, 0.95); border-radius: 50%; 
+            transform: translate(-50%, -50%); box-shadow: 0 6px 20px rgba(0,0,0,0.9); 
+            border: 2px solid rgba(255,255,255,0.5); 
+            transition: all 0.1s ease;
+        }
+        
+        /* Sprint Button */
+        #sprint-btn {
+            position: absolute; bottom: 100px; right: 260px; width: 100px; height: 100px;
+            background: rgba(255, 255, 255, 0.15); border: 3px solid rgba(255,255,255,0.4);
+            border-radius: 50%; pointer-events: auto; display: none;
+            justify-content: center; align-items: center; font-size: 40px; color: #fff;
+            user-select: none;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.7);
+        }
+        @media (pointer: coarse) { #sprint-btn { display: flex; } }
+        #sprint-btn:hover { background: rgba(255, 255, 255, 0.2); border-color: rgba(255,255,255,0.6); }
+        #sprint-btn:active { background: rgba(255, 215, 0, 0.4); border-color: #ffd700; transform: scale(0.95); box-shadow: 0 2px 10px rgba(0,0,0,0.5); }
+        
+        /* HUD */
+        .hud { position: absolute; color: #d4c4a8; text-shadow: 2px 2px 4px #000; pointer-events: none; font-weight: bold; }
+        #top-bar { top: 25px; left: 25px; right: 25px; display: flex; justify-content: space-between; align-items: flex-start; }
+        #hp-bar { font-size: 36px; color: #b71c1c; letter-spacing: 3px; filter: drop-shadow(0 0 8px #b71c1c); display: flex; align-items: center; gap: 8px; line-height: 1; height: 36px; }
+        .hp-heart { position: relative; display: inline-block; vertical-align: middle; height: 36px; width: 36px; line-height: 36px; text-align: center; }
+        .half-heart { clip-path: polygon(0 0, 50% 0, 50% 100%, 0 100%); }
+        #level-info { text-align: right; font-size: 18px; line-height: 1.6; color: #aaa; }
+        #level-num { font-size: 24px; color: #ffd700; display: block; text-shadow: 0 0 12px rgba(255, 215, 0, 0.6); font-family: "Times New Roman", serif; }
+        #artifact-bar { margin-top: 8px; color: #f1c40f; font-size: 16px; text-shadow: 1px 1px 2px #000; }
+        
+        /* Item Bar */
+        #item-bar { position: absolute; top: 80px; left: 25px; display: flex; gap: 15px; }
+        .item-slot { 
+            background: rgba(0,0,0,0.8); padding: 8px 12px 20px 12px; border-radius: 8px; 
+            border: 2px solid #5d4037; color: #ffd700; font-size: 16px; 
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            animation: fadeIn 0.5s;
+            position: relative;
+            min-width: 50px;
+        }
+        .item-timer {
+            position: absolute;
+            bottom: 5px;
+            font-size: 12px;
+            color: #ffd700;
+            font-weight: bold;
+            background: rgba(0,0,0,0.9);
+            padding: 2px 6px;
+            border-radius: 4px;
+            min-width: 30px;
+            text-align: center;
+        }
+        .item-slot span { font-size: 28px; margin-bottom: 5px; }
+        
+        /* Buff Icons */
+        #buff-bar { position: absolute; top: 140px; left: 25px; display: flex; flex-direction: column; gap: 12px; }
+        .buff { background: rgba(0,0,0,0.8); padding: 8px 12px; border-radius: 6px; border-left: 4px solid; font-size: 16px; color: #fff; animation: fadeIn 0.5s; box-shadow: 0 2px 8px rgba(0,0,0,0.5); }
+        .buff-hoof { border-color: #a1887f; }
+        .buff-candle { border-color: #ff5252; }
+        .buff-jade { border-color: #a5d6a7; color: #a5d6a7; }
+        .buff-compass { border-color: #ffd700; color: #ffd700; }
+        
+        /* Message Toast */
+        #msg-box { 
+            position: absolute; top: 30%; width: 100%; text-align: center; 
+            font-size: 32px; color: #fff; font-weight: bold; 
+            text-shadow: 3px 3px 6px #000, 0 0 20px rgba(255, 255, 255, 0.5); 
+            opacity: 0; transform: translateY(-20px); 
+            transition: all 0.6s ease; z-index: 100; pointer-events: none; 
+            font-family: "Times New Roman", serif;
+        }
+        .msg-show { 
+            opacity: 1 !important; 
+            transform: translateY(0); 
+        }
+
+        /* Level Title Overlay */
+        #level-title-box {
+            position: absolute; top: 35%; width: 100%; text-align: center; 
+            pointer-events: none; opacity: 0; z-index: 200;
+        }
+        #level-title-text {
+            font-size: 56px; color: #ffd700; font-family: "Times New Roman", serif;
+            text-shadow: 0 0 20px #000, 0 0 15px #ff6f00, 0 0 30px rgba(255, 111, 0, 0.8); 
+            letter-spacing: 8px; line-height: 1.2;
+            padding: 0 20px;
+        }
+        .show-level-title { 
+            animation: fadeInOut 4s ease-in-out forwards; 
+        }
+        
+        @keyframes fadeInOut {
+            0% { opacity: 0; transform: scale(0.9); }
+            20% { opacity: 1; transform: scale(1); }
+            80% { opacity: 1; transform: scale(1); }
+            100% { opacity: 0; transform: scale(1.05); }
+        }
+
+        /* Fullscreen Overlays */
+        .overlay { 
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.95); 
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            z-index: 200; pointer-events: auto; 
+            display: none; opacity: 0; transition: opacity 0.5s;
+        }
+        .overlay.active { display: flex; opacity: 1; }
+        
+        /* SMALLER Item Card */
+        #item-card {
+            background: linear-gradient(145deg, #1a120b, #2c1e16); border: 2px solid #8d6e63;
+            padding: 20px; border-radius: 10px; text-align: center;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8); max-width: 60%; width: 250px; 
+            transform: scale(0.9); transition: transform 0.2s;
+        }
+        #item-icon { font-size: 60px; margin-bottom: 10px; display: block; animation: floatIcon 3s ease-in-out infinite; }
+        #item-title { color: #ffd700; font-size: 24px; margin: 0 0 10px 0; font-family: "Times New Roman", serif; border-bottom: 1px solid #5d4037; padding-bottom: 5px; }
+        #item-desc { color: #d7ccc8; font-size: 14px; line-height: 1.4; margin-bottom: 15px; }
+        .btn { padding: 10px 30px; font-size: 18px; background: #3e2723; color: #ffd700; border: 1px solid #8d6e63; cursor: pointer; font-family:serif; pointer-events: auto; user-select: none; transition: 0.2s; }
+        .btn:active { transform: scale(0.95); }
+
+        /* End Screens */
+        #end-title { font-size: 60px; color: #d32f2f; font-family: "Times New Roman"; margin-bottom: 20px; text-shadow: 0 0 20px #f00; }
+        #win-title { font-size: 60px; color: #ffd700; font-family: "Times New Roman"; margin-bottom: 20px; text-shadow: 0 0 20px #ff0; }
+        
+        /* Mobile Game Interface Optimizations */
+        @media (max-width: 768px) {
+            /* HUD Elements */
+            #hp-bar { font-size: 28px; gap: 6px; }
+            .hp-heart { height: 28px; width: 28px; line-height: 28px; }
+            /* Buff styles */
+            .buff-autoheal { background: rgba(76, 175, 80, 0.8); }
+            #level-info { font-size: 15px; }
+            #level-num { font-size: 20px; }
+            #artifact-bar { font-size: 14px; }
+            
+            /* Item Bar */
+            #item-bar { top: 70px; left: 20px; gap: 12px; }
+            .item-slot { padding: 6px 10px 18px 10px; font-size: 14px; min-width: 45px; }
+            .item-slot span { font-size: 24px; margin-bottom: 3px; }
+            .item-timer { font-size: 11px; padding: 2px 5px; }
+            
+            /* Buff Bar */
+            #buff-bar { top: 130px; left: 20px; gap: 10px; }
+            .buff { padding: 6px 10px; font-size: 14px; }
+            
+            /* Level Title */
+            #level-title-text { font-size: 42px; letter-spacing: 6px; }
+            
+            /* Message Toast */
+            #msg-box { font-size: 26px; top: 25%; }
+            
+            /* Item Card */
+            #item-card { max-width: 85%; width: 240px; padding: 20px; }
+            #item-icon { font-size: 52px; }
+            #item-title { font-size: 22px; }
+            #item-desc { font-size: 14px; line-height: 1.8; }
+            .btn { padding: 10px 30px; font-size: 17px; }
+            
+            /* End Screens */
+            #end-title, #win-title { font-size: 52px; }
+        }
+        
+        @media (max-width: 480px) {
+            /* HUD Elements */
+            #top-bar { top: 15px; left: 15px; right: 15px; }
+            #hp-bar { font-size: 24px; gap: 5px; }
+            .hp-heart { height: 24px; width: 24px; line-height: 24px; }
+            #level-info { font-size: 14px; }
+            #level-num { font-size: 18px; }
+            #artifact-bar { font-size: 13px; }
+            
+            /* Item Bar */
+            #item-bar { top: 60px; left: 15px; gap: 10px; }
+            .item-slot { padding: 5px 8px 15px 8px; font-size: 13px; min-width: 40px; }
+            .item-slot span { font-size: 20px; margin-bottom: 2px; }
+            .item-timer { font-size: 10px; padding: 1px 4px; }
+            
+            /* Buff Bar */
+            #buff-bar { top: 115px; left: 15px; gap: 8px; }
+            .buff { padding: 5px 8px; font-size: 13px; }
+            
+            /* Level Title */
+            #level-title-text { font-size: 32px; letter-spacing: 4px; }
+            
+            /* Message Toast */
+            #msg-box { font-size: 22px; top: 25%; }
+            
+            /* Item Card */
+            #item-card { width: 200px; padding: 15px; }
+            #item-icon { font-size: 44px; }
+            #item-title { font-size: 20px; }
+            #item-desc { font-size: 13px; line-height: 1.7; }
+            .btn { padding: 8px 25px; font-size: 16px; }
+            
+            /* End Screens */
+            #end-title, #win-title { font-size: 42px; }
+            #end-desc, #win-desc { font-size: 16px; margin-bottom: 25px; line-height: 1.8; }
+            #end-btn, #win-btn { font-size: 16px; padding: 12px 30px; }
+        }
+        
+        @media (max-width: 360px) {
+            /* HUD Elements */
+            #hp-bar { font-size: 20px; }
+            .hp-heart { height: 20px; width: 20px; line-height: 20px; }
+            #level-info { font-size: 13px; }
+            #level-num { font-size: 16px; }
+            #artifact-bar { font-size: 12px; }
+            
+            /* Item Bar */
+            #item-bar { top: 50px; gap: 8px; }
+            .item-slot { padding: 4px 6px 12px 6px; font-size: 12px; min-width: 35px; }
+            .item-slot span { font-size: 18px; }
+            
+            /* Buff Bar */
+            #buff-bar { top: 100px; }
+            .buff { padding: 4px 6px; font-size: 12px; }
+            
+            /* Level Title */
+            #level-title-text { font-size: 26px; letter-spacing: 3px; }
+            
+            /* Message Toast */
+            #msg-box { font-size: 19px; }
+            
+            /* Item Card */
+            #item-card { width: 170px; padding: 12px; }
+            #item-icon { font-size: 38px; }
+            #item-title { font-size: 18px; }
+            #item-desc { font-size: 12px; }
+            .btn { padding: 7px 22px; font-size: 14px; }
+            
+            /* End Screens */
+            #end-title, #win-title { font-size: 36px; }
+        }
+        
+        /* Start Screen */
+        #start-screen { background: #080808; z-index: 100; text-align: center; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; align-items: center; }
+        h1 { font-size: 60px; margin: 100px 0 20px 0; color: #ffd700; text-shadow: 0 0 25px rgba(212, 160, 23, 0.6); font-family: "Times New Roman", serif; letter-spacing: 8px; text-align: center; max-width: 90%; word-wrap: break-word; line-height: 1.2; padding: 0 10px; }
+        .intro-box {
+            text-align: left; background: #1a1a1a; padding: 25px; margin-top: 30px; border-radius: 10px; border: 2px solid #3e2723; max-width: 800px; width: 90%; box-shadow: 0 0 20px rgba(0,0,0,0.8);
+        }
+        .intro-text { 
+            color: #ffca28; text-shadow: 0 0 8px rgba(255, 193, 7, 0.3); font-size: 16px; 
+            line-height: 2.0; margin-bottom: 20px; text-indent: 2em; font-weight: 500;
+        }
+        .footer { margin-top: 30px; color: #555; font-size: 12px; font-family: sans-serif; }
+        
+        /* Lang Switch */
+        #lang-switch {
+            position: absolute; top: 20px; right: 20px;
+            color: #888; cursor: pointer; font-size: 16px; border: 1px solid #444; padding: 5px 10px; border-radius: 4px;
+        }
+        #lang-switch:hover { color: #fff; border-color: #777; }
+        
+        /* Level Select */
+        #level-select {
+            margin-top: 30px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; width: 100%; max-width: 900px;
+            padding: 0 10px;
+        }
+        .level-btn {
+            padding: 12px 18px; font-size: 16px; background: #3e2723; color: #ffd700; border: 2px solid #8d6e63; cursor: pointer; font-family: serif;
+            pointer-events: auto; user-select: none; transition: all 0.3s ease; border-radius: 8px; min-width: 60px; box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+        }
+        /* Desktop: 9x2 layout (1-9 in first row, 10-18 in second row) */
+        @media (min-width: 769px) {
+            #level-select {
+                max-width: 820px; /* 9 buttons * (80px width + 10px gap) */
+                justify-content: flex-start;
+                margin-left: auto;
+                margin-right: auto;
+            }
+            .level-btn {
+                width: calc(10.5% - 10px); /* 9 buttons per row */
+                min-width: 70px;
+                max-width: 80px;
+                padding: 15px 10px;
+                font-size: 16px;
+            }
+        }
+        /* Mobile: 5x4 layout for medium mobile screens */
+        @media (max-width: 768px) {
+            #level-select {
+                max-width: 100%; /* Full width on mobile */
+                justify-content: center;
+                margin-left: auto;
+                margin-right: auto;
+            }
+            .level-btn {
+                width: calc(16% - 8px); /* 6 buttons per row */
+                min-width: 55px;
+                max-width: 65px;
+                padding: 10px 6px;
+                font-size: 13px;
+                height: 45px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+        }
+        
+        /* Extra small mobile screens */
+        @media (max-width: 360px) {
+            #level-select {
+                max-width: 100%;
+                gap: 6px;
+                padding: 0 5px;
+            }
+            .level-btn {
+                width: calc(30% - 4px); /* 3 buttons per row for better mobile experience */
+                min-width: 60px;
+                max-width: none;
+                padding: 12px 8px;
+                font-size: 14px;
+                height: 50px;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+            }
+        }
+        .level-btn:hover {
+            background: #4e342e; border-color: #a1887f; transform: translateY(-2px); box-shadow: 0 6px 15px rgba(0,0,0,0.7);
+        }
+        .level-btn:active {
+            transform: translateY(1px); box-shadow: 0 2px 5px rgba(0,0,0,0.8);
+        }
+        
+        /* Mobile Responsive */
+        @media (max-width: 768px) {
+            #start-screen { padding: 20px; }
+            h1 { font-size: 48px; letter-spacing: 6px; margin: 60px 0 25px 0; line-height: 1.3; max-width: 85%; }
+            .intro-box { padding: 20px; margin-top: 25px; max-width: 95%; }
+            .intro-text { font-size: 15px; line-height: 1.8; margin-bottom: 18px; }
+            .level-btn { padding: 15px 25px; font-size: 17px; min-width: 80px; }
+            #level-select { gap: 12px; margin-top: 30px; max-width: 100%; }
+            #lang-switch { font-size: 15px; padding: 6px 12px; top: 20px; right: 20px; }
+        }
+        
+        @media (max-width: 640px) {
+            h1 { font-size: 42px; letter-spacing: 5px; }
+            .level-btn { padding: 14px 22px; font-size: 16px; min-width: 75px; }
+            #level-select { gap: 10px; }
+        }
+        
+        @media (max-width: 560px) {
+            h1 { font-size: 38px; letter-spacing: 4px; margin: 35px 0 20px 0; }
+            .level-btn { padding: 13px 20px; font-size: 15px; min-width: 70px; }
+            #level-select { gap: 9px; margin-top: 25px; }
+        }
+        
+        @media (max-width: 480px) {
+            #start-screen { padding: 15px; }
+            h1 { font-size: 32px; letter-spacing: 3px; margin: 30px 0 15px 0; }
+            .intro-box { padding: 18px; margin-top: 20px; }
+            .intro-text { font-size: 14px; line-height: 1.7; margin-bottom: 16px; }
+            .level-btn { padding: 12px 18px; font-size: 14px; min-width: 65px; }
+            #level-select { gap: 8px; margin-top: 20px; }
+            #lang-switch { font-size: 14px; padding: 5px 10px; top: 15px; right: 15px; }
+        }
+        
+        @media (max-width: 360px) {
+            h1 { font-size: 28px; letter-spacing: 2px; margin: 25px 0 10px 0; }
+            .intro-box { padding: 15px; }
+            .intro-text { font-size: 13px; line-height: 1.6; }
+            .level-btn { padding: 11px 16px; font-size: 13px; min-width: 60px; }
+            #level-select { gap: 7px; }
+            #lang-switch { font-size: 13px; padding: 4px 8px; }
+        }
+        
+        @media (max-width: 400px) {
+            h1 { font-size: 30px; }
+            .level-btn { padding: 9px 12px; font-size: 12px; min-width: 50px; }
+            #level-select { gap: 5px; }
+        }
+        
+        /* Ensure content doesn't overflow on any screen */
+        * {
+            box-sizing: border-box;
+        }
+        html, body {
+            overflow-x: hidden;
+        }
+        .level-btn:hover {
+            background: #5d4037; border-color: #ffd700;
+        }
+        .level-btn.locked {
+            opacity: 0.3; cursor: not-allowed;
+            background: #212121; color: #666;
+        }
+        .level-btn.locked:hover {
+            background: #212121; border-color: #8d6e63;
+        }
+        .level-btn.active {
+            background: #ffd700; color: #3e2723;
+        }
+
+        @keyframes floatIcon { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes fadeIn { from { opacity:0; transform:translateX(-10px); } to { opacity:1; transform:translateX(0); } }
+        @keyframes fadeInOut { 0% { opacity:0; transform:scale(0.8); } 20% { opacity:1; transform:scale(1.1); } 80% { opacity:1; transform:scale(1); } 100% { opacity:0; transform:scale(1.2); } }
+        
+        /* Toggle Switch Styles */
+        .toggle-switch {
+            position: relative;
+            display: inline-block;
+            width: 60px;
+            height: 34px;
+        }
+        
+        .toggle-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+        
+        .toggle-slider {
+            position: absolute;
+            cursor: pointer;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: #333;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        
+        .toggle-slider:before {
+            position: absolute;
+            content: "";
+            height: 26px;
+            width: 26px;
+            left: 4px;
+            bottom: 4px;
+            background-color: white;
+            transition: .4s;
+            border-radius: 50%;
+        }
+        
+        input:checked + .toggle-slider {
+            background-color: #8B4513;
+        }
+        
+        input:focus + .toggle-slider {
+            box-shadow: 0 0 1px #8B4513;
+        }
+        
+        input:checked + .toggle-slider:before {
+            transform: translateX(26px);
+        }
+    </style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+<div id="ui-layer">
+    <div id="top-bar" class="hud">
+        <div id="hp-bar">❤❤❤❤❤</div>
+        <div id="level-info">
+            <span id="level-num">第 1 层</span>
+            <div id="artifact-bar"><span id="art-label">冥器</span>: 0/10</div>
+        </div>
+    </div>
+    <div id="item-bar"></div>
+    <div id="buff-bar"></div>
+    <div id="msg-box"></div>
+    <div id="level-title-box"><div id="level-title-text"></div></div>
+    
+    <!-- Controls -->
+    <div id="joystick-zone"><div id="joystick-knob"></div></div>
+    <div id="sprint-btn">🏃</div>
+</div>
+
+<!-- Item Modal (Artifacts Only) -->
+<div id="item-modal" class="overlay">
+    <div id="item-card">
+        <span id="item-icon">📦</span>
+        <h2 id="item-title">物品</h2>
+        <p id="item-desc">描述</p>
+        <div style="color:#aaa; font-size:10px; margin-top:10px;">(自动关闭 / Auto Close)</div>
+    </div>
+</div>
+
+<!-- Exit Confirm Modal -->
+<div id="exit-modal" class="overlay">
+    <div id="item-card" style="max-width:80%; width:300px;">
+        <span id="item-icon">🕳️</span>
+        <h2 id="exit-title" style="color:#ffd700">发现盗洞</h2>
+        <button class="btn" onclick="Game.confirmNextLevel()" style="margin-top:10px; font-size:20px; padding:10px 30px;">进入下一层</button>
+    </div>
+</div>
+
+<!-- Game Over Screen -->
+<div id="game-over-modal" class="overlay">
+    <h2 id="end-title">胜败乃兵家常事</h2>
+    <p style="color:#ccc; margin-bottom:30px" id="end-desc">大侠请重新来过</p>
+    <button class="btn" onclick="Game.returnToStart()" id="end-btn">返回首页</button>
+</div>
+
+<!-- Victory Screen -->
+<div id="victory-modal" class="overlay">
+    <h2 id="win-title">摸金校尉 凯旋</h2>
+    <div style="font-size:80px; margin-bottom:20px">🏆</div>
+    <p style="color:#ffd700; font-size:20px; margin-bottom:30px" id="win-desc">找到冥器，逃出生天！</p>
+    <button class="btn" onclick="Game.returnToStart()" id="win-btn">返回首页</button>
+</div>
+
+<!-- Cheat Menu Modal -->
+<div id="cheat-modal" class="overlay">
+    <div id="cheat-menu" style="background: linear-gradient(145deg, #1a120b, #2c1e16); border: 2px solid #8d6e63; padding: 30px; border-radius: 10px; text-align: center; box-shadow: 0 0 30px rgba(0,0,0,0.8); max-width: 80%; width: 400px;">
+        <h2 id="cheat-title" style="color: #ffd700; font-size: 32px; margin: 0 0 20px 0; font-family: 'Times New Roman', serif; border-bottom: 1px solid #5d4037; padding-bottom: 10px;">作弊选项</h2>
+        
+        <div class="cheat-options" style="text-align: left; margin-bottom: 20px;">
+            <!-- Cheat Option 1: Invincible -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-invincible" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-1" for="cheat-invincible" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">1. 无敌</label>
+            </div>
+            
+            <!-- Cheat Option 2: Kill Enemies -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-kill-enemies" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-2" for="cheat-kill-enemies" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">2. 可以击杀敌人</label>
+            </div>
+            
+            <!-- Cheat Option 3: Regenerate HP -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-regen-hp" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-3" for="cheat-regen-hp" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">3. 每5秒回复一滴血</label>
+            </div>
+            
+            <!-- Cheat Option 4: Auto Collect Items -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-auto-collect" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-4" for="cheat-auto-collect" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">4. 靠近自动吸附道具</label>
+            </div>
+            
+            <!-- Cheat Option 5: Unlock All Levels -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-unlock-all" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-5" for="cheat-unlock-all" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">5. 解锁所有关卡</label>
+            </div>
+            
+            <!-- Cheat Option 6: Find Artifact -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-find-artifact" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-6" for="cheat-find-artifact" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">6. 立即找到冥器</label>
+            </div>
+            
+            <!-- Cheat Option 7: No Clip -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-no-clip" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-7" for="cheat-no-clip" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">7. 穿墙模式</label>
+            </div>
+            
+            <!-- Cheat Option 8: Infinite Items -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-infinite-items" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-8" for="cheat-infinite-items" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">8. 无限道具</label>
+            </div>
+            
+            <!-- Cheat Option 9: Get All Items -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-get-all-items" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-9" for="cheat-get-all-items" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">9. 立即获得所有道具</label>
+            </div>
+            
+            <!-- Cheat Option 10: Invisibility -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-invisibility" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-10" for="cheat-invisibility" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">10. 隐身模式</label>
+            </div>
+            
+            <!-- Cheat Option 11: Lighting Mode -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-lighting-mode" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-11" for="cheat-lighting-mode" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">11. 照明模式</label>
+            </div>
+            
+            <!-- Cheat Option 12: Flying -->
+            <div class="cheat-option" style="margin: 15px 0; display: flex; align-items: center;">
+                <input type="checkbox" id="cheat-flying" class="cheat-checkbox" style="width: 20px; height: 20px; margin-right: 15px; cursor: pointer;">
+                <label id="cheat-label-12" for="cheat-flying" style="color: #d7ccc8; font-size: 18px; cursor: pointer; user-select: none;">12. 飞行模式</label>
+            </div>
+            
+
+        </div>
+        
+        <div style="display: flex; gap: 15px; justify-content: center; margin-top: 20px;">
+            <button id="cheat-save-btn" class="btn" onclick="Game.saveCheats()" style="font-size: 18px; padding: 10px 30px;">保存设置</button>
+            <button id="cheat-close-btn" class="btn" onclick="Game.closeCheatMenu()" style="font-size: 18px; padding: 10px 30px;">关闭菜单</button>
+        </div>
+    </div>
+</div>
+
+<!-- Game Manual -->
+<div id="game-manual" class="overlay">
+    <div style="max-width: 80%; width: 800px; background: linear-gradient(145deg, #1a120b, #2c1e16); border: 2px solid #8d6e63; padding: 30px; border-radius: 10px; text-align: left; box-shadow: 0 0 30px rgba(0,0,0,0.8); overflow-y: auto; max-height: 80vh;">
+        <h2 id="manual-title" style="color: #ffd700; font-size: 32px; margin: 0 0 20px 0; font-family: 'Times New Roman', serif; text-align: center;">游戏说明书</h2>
+        
+        <!-- 道具说明 -->
+        <div style="margin-bottom: 30px;">
+            <h3 id="manual-items-title" style="color: #ffca28; font-size: 24px; margin: 0 0 15px 0; border-bottom: 2px solid #5d4037; padding-bottom: 5px;">📦 道具说明</h3>
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🐾</div>
+                    <div id="item-hoof-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">黑驴蹄子</div>
+                    <div id="item-hoof-desc" style="color: #d7ccc8; font-size: 14px;">15秒内使僵尸退避，期间触碰僵尸可直接击杀并产生爆炸效果，同时免疫僵尸攻击</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🍷</div>
+                    <div id="item-wine-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">糯米酒</div>
+                    <div id="item-wine-desc" style="color: #d7ccc8; font-size: 14px;">立即恢复1点生命值（最多恢复到5点）</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">👘</div>
+                    <div id="item-jade-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">金缕玉衣</div>
+                    <div id="item-jade-desc" style="color: #d7ccc8; font-size: 14px;">15秒内免疫僵尸攻击，僵尸触碰玩家会立即死亡</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🕯️</div>
+                    <div id="item-candle-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">长明灯</div>
+                    <div id="item-candle-desc" style="color: #d7ccc8; font-size: 14px;">照亮周围环境，驱逐黑暗</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🧭</div>
+                    <div id="item-compass-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">风水罗盘</div>
+                    <div id="item-compass-desc" style="color: #d7ccc8; font-size: 14px;">显示目标方向，指引冥器和出口位置</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🌿</div>
+                    <div id="item-herb-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">止血草</div>
+                    <div id="item-herb-desc" style="color: #d7ccc8; font-size: 14px;">15秒内移除并暂停中毒效果，每2秒恢复0.5点生命值，最多恢复2点</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #8d6e63;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">📜</div>
+                    <div id="item-scroll-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">闪现符</div>
+                    <div id="item-scroll-desc" style="color: #d7ccc8; font-size: 14px;">瞬间移动一段距离，躲避危险</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 僵尸说明 -->
+        <div style="margin-bottom: 30px;">
+            <h3 id="manual-zombies-title" style="color: #ffca28; font-size: 24px; margin: 0 0 15px 0; border-bottom: 2px solid #5d4037; padding-bottom: 5px;">🧟 僵尸说明</h3>
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #b71c1c;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">👤</div>
+                    <div id="zombie-normal-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">普通僵尸</div>
+                    <div id="zombie-normal-desc" style="color: #d7ccc8; font-size: 14px;">蓝色，行动缓慢，攻击力低，会主动追踪玩家，数量最多</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #b71c1c;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🏃</div>
+                    <div id="zombie-sprinter-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">疾行僵尸</div>
+                    <div id="zombie-sprinter-desc" style="color: #d7ccc8; font-size: 14px;">红色，行动迅速，随机移动（不主动追踪），攻击力中等</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #b71c1c;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🧪</div>
+                    <div id="zombie-green-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">绿毒僵尸</div>
+                    <div id="zombie-green-desc" style="color: #d7ccc8; font-size: 14px;">绿色，行动较慢，远程发射3-5发毒弹，攻击距离350，冷却5秒</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #b71c1c;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🛡️</div>
+                    <div id="zombie-shield-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">护盾僵尸</div>
+                    <div id="zombie-shield-desc" style="color: #d7ccc8; font-size: 14px;">黄色，移动缓慢，保护周围僵尸（增加30%速度），攻击力中等，冷却2秒</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #b71c1c;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">👻</div>
+                    <div id="zombie-ghost-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">幽灵僵尸</div>
+                    <div id="zombie-ghost-desc" style="color: #d7ccc8; font-size: 14px;">紫色，半透明，移动速度快，可以穿墙，攻击距离较远，冷却1.5秒</div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 作弊效果说明 -->
+        <div style="margin-bottom: 30px;">
+            <h3 id="manual-cheats-title" style="color: #ffca28; font-size: 24px; margin: 0 0 15px 0; border-bottom: 2px solid #5d4037; padding-bottom: 5px;">🎮 作弊效果</h3>
+            <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px;">
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">💖</div>
+                    <div id="cheat-invincible-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">无敌</div>
+                    <div id="cheat-invincible-desc" style="color: #d7ccc8; font-size: 14px;">不会受到伤害，无敌状态</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">⚔️</div>
+                    <div id="cheat-kill-enemies-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">可以击杀敌人</div>
+                    <div id="cheat-kill-enemies-desc" style="color: #d7ccc8; font-size: 14px;">可以直接击杀僵尸，无需道具</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">❤️</div>
+                    <div id="cheat-auto-heal-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">自动回血</div>
+                    <div id="cheat-auto-heal-desc" style="color: #d7ccc8; font-size: 14px;">每5秒自动回复一滴生命值</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🧲</div>
+                    <div id="cheat-attract-items-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">自动吸道具</div>
+                    <div id="cheat-attract-items-desc" style="color: #d7ccc8; font-size: 14px;">靠近道具后自动吸附收集</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🔓</div>
+                    <div id="cheat-unlock-levels-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">解锁所有关卡</div>
+                    <div id="cheat-unlock-levels-desc" style="color: #d7ccc8; font-size: 14px;">可以直接选择任意关卡开始游戏</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">📍</div>
+                    <div id="cheat-find-artifact-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">立即找到冥器</div>
+                    <div id="cheat-find-artifact-desc" style="color: #d7ccc8; font-size: 14px;">自动显示冥器和出口的位置</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">👻</div>
+                    <div id="cheat-wallhack-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">穿墙模式</div>
+                    <div id="cheat-wallhack-desc" style="color: #d7ccc8; font-size: 14px;">可以穿过墙壁自由移动</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🎒</div>
+                    <div id="cheat-unlimited-items-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">无限道具</div>
+                    <div id="cheat-unlimited-items-desc" style="color: #d7ccc8; font-size: 14px;">使用道具后不会消耗，可以无限使用</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🎁</div>
+                    <div id="cheat-get-all-items-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">获得所有道具</div>
+                    <div id="cheat-get-all-items-desc" style="color: #d7ccc8; font-size: 14px;">立即获得当前关卡的所有道具</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🙈</div>
+                    <div id="cheat-invisible-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">隐身模式</div>
+                    <div id="cheat-invisible-desc" style="color: #d7ccc8; font-size: 14px;">僵尸无法发现玩家，不会主动攻击</div>
+                </div>
+                <div style="background: rgba(0,0,0,0.6); padding: 15px; border-radius: 8px; border-left: 3px solid #6a1b9a;">
+                    <div style="font-size: 36px; margin-bottom: 10px;">🚀</div>
+                    <div id="cheat-fly-name" style="color: #ffd700; font-size: 18px; margin-bottom: 5px;">飞行模式</div>
+                    <div id="cheat-fly-desc" style="color: #d7ccc8; font-size: 14px;">提高移动速度35%，免疫毒液减速效果和水域速度惩罚</div>
+                </div>
+            </div>
+        </div>
+        
+        <div style="text-align: center; margin-top: 30px;">
+            <button id="manual-close-btn" class="btn" onclick="Game.toggleGameManual()" style="font-size: 18px; padding: 10px 30px;">关闭说明书</button>
+        </div>
+    </div>
+</div>
+
+<!-- Audio Menu -->
+<div id="audio-menu" class="overlay">
+    <div style="background: rgba(0,0,0,0.9); padding: 30px; border-radius: 20px; max-width: 500px; margin: 10% auto; border: 2px solid #8B4513; box-shadow: 0 0 30px rgba(139, 69, 19, 0.5);">
+        <h2 id="audio-menu-title" style="color: #ffd700; text-align: center; margin-bottom: 30px; font-size: 28px; text-shadow: 0 0 10px #ff6f00;">音乐/音效设置</h2>
+        
+        <!-- 背景音乐开关 -->
+        <div style="margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between;">
+            <label id="bgm-label" style="color: white; font-size: 18px; cursor: pointer;">背景音乐</label>
+            <label class="toggle-switch">
+                <input type="checkbox" id="bgm-toggle" checked onchange="Game.updateAudioSettings()">
+                <span class="toggle-slider"></span>
+            </label>
+        </div>
+        
+        <!-- 背景音乐音量 -->
+        <div style="margin-bottom: 30px;">
+            <label for="bgm-volume" id="bgm-volume-label" style="color: white; font-size: 16px; display: block; margin-bottom: 10px;">背景音乐音量: <span id="bgm-volume-value">20%</span></label>
+            <input type="range" id="bgm-volume" min="0" max="100" value="20" step="5" oninput="Game.updateBgmVolume(this.value)" style="width: 100%; height: 8px; border-radius: 5px; background: #555; outline: none; appearance: none;">
+        </div>
+        
+        <!-- 音效开关 -->
+        <div style="margin-bottom: 20px; display: flex; align-items: center; justify-content: space-between;">
+            <label id="sfx-label" style="color: white; font-size: 18px; cursor: pointer;">音效</label>
+            <label class="toggle-switch">
+                <input type="checkbox" id="sfx-toggle" checked onchange="Game.updateAudioSettings()">
+                <span class="toggle-slider"></span>
+            </label>
+        </div>
+        
+        <!-- 音效音量 -->
+        <div style="margin-bottom: 30px;">
+            <label for="sfx-volume" id="sfx-volume-label" style="color: white; font-size: 16px; display: block; margin-bottom: 10px;">音效音量: <span id="sfx-volume-value">50%</span></label>
+            <input type="range" id="sfx-volume" min="0" max="100" value="50" step="5" oninput="Game.updateSfxVolume(this.value)" style="width: 100%; height: 8px; border-radius: 5px; background: #555; outline: none; appearance: none;">
+        </div>
+        
+        <div style="text-align: center; margin-top: 30px;">
+            <button id="audio-close-btn" class="btn" onclick="Game.toggleAudioMenu()" style="font-size: 18px; padding: 10px 30px;">关闭设置</button>
+        </div>
+    </div>
+</div>
+
+<!-- Start Screen -->
+<div id="start-screen" class="overlay active">
+    <div id="lang-switch" onclick="Game.toggleLang()">中文 / English</div>
+    <h1 id="game-title">摸金探穴</h1>
+    <!-- Hidden game version -->
+    <p style="color:#ffd700; letter-spacing: 2px; text-shadow: 0 0 5px #ff6f00; display: none;" id="game-ver">绝地求生 V44.0</p>
+    
+    <div class="intro-box">
+        <p class="intro-text" id="intro-p1">
+            传说中的古墓埋藏着无数金银财宝，但也有古代机关和复活的僵尸守卫。玩家扮演一名摸金校尉，需深入十八层地下迷宫。每一层都有无数危险，只有开启棺材，<b>找到镇墓冥器</b>，才能打开通往下一层的盗洞，带着荣耀重返人间。
+        </p>
+    </div>
+    
+    <div id="level-select"></div>
+    
+    <div id="main-buttons" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-top: 30px; max-width: 400px; margin-left: auto; margin-right: auto;">
+        <!-- 第一排：点灯摸金和作弊菜单 -->
+        <button class="btn" style="background: #f0f0f0; color: #8B4513; border: 2px solid #ffc107; text-shadow: 1px 1px 1px rgba(255, 215, 0, 0.3); font-weight: bold; padding: 10px 20px; font-size: 18px;" onclick="Game.init()" id="start-btn-text">点灯摸金</button>
+        <button class="btn" style="background:#b71c1c; border-color:#b71c1c; padding: 10px 20px; font-size: 18px;" onclick="Game.toggleCheatMenu()" id="cheat-btn">作弊菜单</button>
+        <!-- 第二排：游戏说明和音乐/音效 -->
+        <button class="btn" style="background:#1565c0; border-color:#1565c0; padding: 10px 20px; font-size: 18px;" onclick="Game.toggleGameManual()" id="manual-btn">游戏说明</button>
+        <button class="btn" style="background:#388e3c; border-color:#388e3c; padding: 10px 20px; font-size: 18px;" onclick="Game.toggleAudioMenu()" id="audio-btn">音乐/音效</button>
+    </div>
+    
+    <!-- 响应式设计：优化移动端布局 -->
+    <style>
+        @media (max-width: 768px) {
+            /* 优化主按钮布局，确保所有按钮显示 */
+            #main-buttons {
+                grid-template-columns: repeat(2, 1fr);
+                gap: 10px;
+                max-width: 90%;
+                padding: 0 15px;
+            }
+            
+            #main-buttons .btn {
+                width: 100% !important;
+                min-width: auto !important;
+                padding: 12px 15px !important;
+                font-size: 16px !important;
+            }
+        }
+        
+        @media (max-width: 480px) {
+            /* 进一步优化小屏幕布局 */
+            #main-buttons {
+                gap: 8px;
+                padding: 0 10px;
+            }
+            
+            #main-buttons .btn {
+                padding: 10px 12px !important;
+                font-size: 14px !important;
+            }
+            
+            /* 优化标题样式 */
+            h1 {
+                margin-top: 70px !important;
+                font-size: 36px !important;
+                letter-spacing: 4px !important;
+            }
+            
+            /* 优化介绍文本 */
+            .intro-box {
+                padding: 15px !important;
+                margin-top: 20px !important;
+            }
+            
+            .intro-text {
+                font-size: 13px !important;
+                line-height: 1.6 !important;
+            }
+            
+            /* 游戏说明两列布局优化 */
+            #game-manual div[style*="grid-template-columns: repeat(2, 1fr)"] {
+                gap: 10px !important;
+            }
+            
+            #game-manual div[style*="background: rgba(0,0,0,0.6)"] {
+                padding: 12px !important;
+            }
+            
+            #game-manual div[style*="font-size: 36px"] {
+                font-size: 28px !important;
+            }
+            
+            #game-manual div[id$="-name"] {
+                font-size: 16px !important;
+            }
+            
+            #game-manual div[id$="-desc"] {
+                font-size: 12px !important;
+            }
+        }
+    </style>
+    
+    <!-- Hidden copyright footer -->
+    <div class="footer" style="display: none;">
+        © 2025 Shuhan Sun. All Rights Reserved.<br>
+        Developed for TombRaider Survival Project.
+    </div>
+
+</div>
+
+<script>
+/**
+ * TombRaider_Survival v44.0 Ultimate Enhanced
+ * Updates: Sprint Button, Green Zombie (Ranged), Compass Logic.
+ */
+
+const CONFIG = { TILE: 50, BASE_SIGHT: 300, ZOMBIE_SPD: 55, SPRINTER_SPD: 140, GREEN_SPD: 40 };
+const TERRAIN = { FLOOR: 0, WALL: 1, WATER: 2 };
+
+const LEVEL_NAMES_CN = ["沙海迷冢", "千纹机关廊", "青铜兽影厅", "巨鼎炼魂室", "石骨迷宫", "荧光棺河", "九字封印井", "暗影葬主殿", "帝王沉眠室", "永劫天陨塔", "幽冥血池", "万骨碑林", "炼狱火窟", "寒冰冻宫", "邪灵祭坛", "魔音石窟", "终极封印", "上古神墓"];
+const LEVEL_NAMES_EN = ["Sand Sea Tomb", "Thousand Traps", "Bronze Beast Hall", "Cauldron Chamber", "Bone Labyrinth", "Fluorescent River", "Nine Seal Well", "Shadow Burial", "Emperor's Sleep", "Eternal Fall Tower", "Ghost Blood Pool", "Bone Forest", "Inferno Cave", "Frozen Palace", "Demon Altar", "Magic Sound Cave", "Final Seal", "Ancient God Tomb"];
+
+const TRAP_NAMES_CN = ["连弩塔", "投石机", "滚木阵", "喷火口", "混合阵", "飞刀口", "巨石阵", "鬼火阵", "万箭阵", "绝境塔", "幽冥机关", "骨箭阵", "炼狱火阵", "寒冰石阵", "邪灵机关", "魔音箭阵", "终极机关", "上古神阵"];
+const TRAP_NAMES_EN = ["Crossbow", "Catapult", "Log Trap", "Flamer", "Mix Trap", "Knives", "Boulders", "Ghost Fire", "Arrow Rain", "Despair Tower"];
+
+const LEVELS_DATA = [
+    { delay: 2.0, type: 'ARROW', col: '#5d4037' }, { delay: 2.5, type: 'STONE', col: '#4e342e' },
+    { delay: 3.0, type: 'LOG', col: '#3e2723' }, { delay: 3.5, type: 'FIRE', col: '#bf360c' },
+    { delay: 2.3, type: 'MIX', col: '#263238' }, { delay: 1.7, type: 'ARROW', col: '#455a64' },
+    { delay: 4.5, type: 'STONE', col: '#33691e' }, { delay: 3.5, type: 'FIRE', col: '#311b92' },
+    { delay: 1.5, type: 'ARROW', col: '#212121' }, { delay: 2.5, type: 'MIX', col: '#b71c1c' },
+    // New levels (11-18) with significantly reduced difficulty
+    { delay: 2.0, type: 'MIX', col: '#880e4f' }, // 11: 幽冥血池 - 混合机关
+    { delay: 1.8, type: 'ARROW', col: '#4a148c' }, // 12: 万骨碑林 - 连弩机关
+    { delay: 2.2, type: 'FIRE', col: '#b71c1c' }, // 13: 炼狱火窟 - 火焰机关
+    { delay: 4.0, type: 'STONE', col: '#0277bd' }, // 14: 寒冰冻宫 - 石头机关
+    { delay: 1.9, type: 'MIX', col: '#004d40' }, // 15: 邪灵祭坛 - 混合机关
+    { delay: 1.7, type: 'ARROW', col: '#311b92' }, // 16: 魔音石窟 - 连弩机关
+    { delay: 1.6, type: 'MIX', col: '#212121' }, // 17: 终极封印 - 混合机关
+    { delay: 1.5, type: 'MIX', col: '#000000' }  // 18: 上古神墓 - 混合机关
+];
+
+const WALL_COLORS = ['#4e342e', '#3e2723', '#263238', '#1b1b1b', '#37474f', '#212121', '#1a237e', '#b71c1c', '#004d40', '#000000',
+    '#880e4f', '#4a148c', '#b71c1c', '#0277bd', '#004d40', '#311b92', '#212121', '#8d6e63']; // New colors for levels 11-18
+
+const ARTIFACTS = [
+    {n: "战国玉蝉", en: "Jade Cicada", i: "🪲", d: "玉质温润，含于口中可保尸身不腐。", end: "Keeps the body from decaying."},
+    {n: "错金铜镜", en: "Gold Mirror", i: "📀", d: "精美的青铜镜，背面错金工艺繁复。", end: "Exquisite bronze craftsmanship."},
+    {n: "盘龙金印", en: "Dragon Seal", i: "🧧", d: "王侯之印，盘龙钮栩栩如生。", end: "Seal of an ancient prince."},
+    {n: "象牙酒杯", en: "Ivory Cup", i: "🍷", d: "象牙雕刻而成的酒杯，价值连城。", end: "Priceless ivory carving."},
+    {n: "水晶头骨", en: "Crystal Skull", i: "💀", d: "通体透明的水晶头骨，眼神深邃。", end: "Mysterious transparent skull."},
+    {n: "越王古剑", en: "King's Sword", i: "🗡️", d: "千年不锈，寒光凛凛的绝世名剑。", end: "Sharp after thousands of years."},
+    {n: "凤头金钗", en: "Phoenix Pin", i: "🥢", d: "宫廷御用金钗，做工极尽奢华。", end: "Luxury from the royal court."},
+    {n: "夜明龙珠", en: "Night Pearl", i: "🔮", d: "黑暗中发出幽幽绿光的稀世奇珍。", end: "Glows in the dark."},
+    {n: "传国玉玺", en: "Imperial Seal", i: "👑", d: "受命于天，既寿永昌。", end: "Symbol of supreme power."},
+    {n: "彼岸花",   en: "Equinox Flower", i: "🌺", d: "通往彼岸的神秘之花，终极宝藏。", end: "The ultimate treasure."},
+    // New artifacts for levels 11-18
+    {n: "血玉扳指", en: "Blood Jade Ring", i: "💍", d: "殷红如血的玉扳指，蕴含强大邪力。", end: "Ring with powerful dark energy."},
+    {n: "白骨项链", en: "Bone Necklace", i: "📿", d: "由高僧头骨制成的项链，可驱邪避灾。", end: "Necklace made of holy skulls."},
+    {n: "炼狱火种", en: "Inferno Spark", i: "🔥", d: "来自炼狱的永恒火种，永不熄灭。", end: "Eternal flame from hell."},
+    {n: "寒冰玉髓", en: "Ice Jade Marrow", i: "❄️", d: "千年寒冰中诞生的玉髓，寒冷刺骨。", end: "Jade from ancient ice."},
+    {n: "邪灵面具", en: "Demon Mask", i: "🎭", d: "可召唤邪灵的神秘面具，诡异莫测。", end: "Mask that summons demons."},
+    {n: "魔音琴谱", en: "Magic Music Score", i: "🎼", d: "能操控人心的魔音琴谱，闻者皆迷。", end: "Music that controls minds."},
+    {n: "终极封印石", en: "Final Seal Stone", i: "🗿", d: "封印上古邪神的神秘石牌，力量无穷。", end: "Stone that seals ancient evil."},
+    {n: "上古神珠", en: "Ancient God Orb", i: "💎", d: "蕴含创世之力的神珠，宇宙本源。", end: "Orb with cosmic power."}
+];
+
+const SPECIAL_ITEMS = ['item_candle', 'item_wine', 'item_hoof', 'item_jade', 'item_compass'];
+const PROJ_TYPES = {
+    ARROW: { spd: 350, size: 3, col: '#eee', trail: true },
+    STONE: { spd: 180, size: 10, col: '#795548', trail: false },
+    FIRE: { spd: 220, size: 6, col: '#ff5722', trail: true },
+    LOG: { spd: 150, size: 15, col: '#5d4037', trail: false, shape: 'rect' },
+    VENOM: { spd: 180, size: 5, col: '#00ff00', trail: true } // For green zombie
+};
+
+// --- Localization ---
+const LANG = {
+    CN: {
+        title: "摸金探穴",
+        ver: "绝地求生 V44.0",
+        p1: "传说中的古墓埋藏着无数金银财宝，但也有古代机关和复活的僵尸守卫。玩家扮演一名摸金校尉，需深入十八层地下迷宫。每一层都有无数危险，只有开启棺材，<b>找到镇墓冥器</b>，才能打开通往下一层的盗洞，带着荣耀重返人间。",
+        startBtn: "点灯摸金",
+        manualBtn: "游戏说明",
+        cheatBtn: "作弊菜单",
+        audioBtn: "音乐/音效",
+        level: "第 %s 层 | %m",
+        trapLabel: "机关",
+        artLabel: "冥器",
+        modalBtn: "收入囊中",
+        endTitle: "胜败乃兵家常事",
+        endDesc: "大侠请重新来过",
+        endBtn: "再探古墓",
+        winTitle: "摸金校尉 凯旋",
+        winDesc: "找到冥器，逃出生天！",
+        winBtn: "再来一局",
+        items: {
+            candle: {n:"千年油灯", d:"<b>长明不灭</b>: 视野大幅扩大。"},
+            wine: {n:"糯米酒", d:"<b>祛阴补阳</b>: 恢复 1 点生命值。"},
+            hoof: {n:"黑驴蹄子", d:"<b>生人勿近</b>: 僵尸退避 15 秒，期间触碰可击杀僵尸。"},
+            jade: {n:"金缕玉衣", d:"<b>刀枪不入</b>: 免疫所有伤害 15 秒。"},
+            compass: {n:"风水罗盘", d:"<b>寻龙分金</b>: 指向冥器棺材，得手后指向盗洞。"},
+            herb: {n:"止血草", d:"<b>止血解毒</b>: 恢复 1 点生命值并移除中毒效果。"},
+            scroll: {n:"闪现符", d:"<b>瞬间移动</b>: 传送到地图上的随机安全位置。"}
+        },
+        msgs: {
+            start: "进入第 %s 层",
+            hurt: "受到伤害!",
+            empty: "空空如也...",
+            trap: "大凶! 机关触发!",
+            zombie: "起尸了!",
+            candle: "灯火通明!",
+            compass: "罗盘在手! 寻龙分金!",
+            heal: "生命恢复!",
+            repel: "尸畏 15秒!",
+            immune: "无敌 15秒!",
+            hole: "盗洞已开启! 水脉逆流!",
+            herb: "止血解毒!",
+            scroll: "瞬间移动!"
+        },
+        levelNames: LEVEL_NAMES_CN,
+        trapNames: TRAP_NAMES_CN,
+        labels: { coffin: "石棺", exit: "盗洞", sprinter: "疾行尸", green: "绿毒尸" },
+        exitModal: { t: "发现盗洞", d: "是否进入下一层？<br>(进入后无法返回)", yes: "进入下一层" },
+        manual: {
+            title: "游戏说明书",
+            itemsTitle: "📦 道具说明",
+            zombiesTitle: "🧟 僵尸说明",
+            cheatsTitle: "🎮 作弊说明",
+            closeBtn: "关闭说明书",
+            items: {
+                hoof: { name: "黑驴蹄子", desc: "15秒内使僵尸退避，期间触碰僵尸可直接击杀并产生爆炸效果，同时免疫僵尸攻击" },
+                wine: { name: "糯米酒", desc: "立即恢复1点生命值（最多恢复到5点）" },
+                jade: { name: "金缕玉衣", desc: "15秒内免疫僵尸攻击，僵尸触碰玩家会立即死亡" },
+                candle: { name: "长明灯", desc: "照亮周围环境，驱逐黑暗" },
+                compass: { name: "风水罗盘", desc: "显示目标方向，指引冥器和出口位置" },
+                herb: { name: "止血草", desc: "15秒内移除并暂停中毒效果，每2秒恢复0.5点生命值，最多恢复2点" },
+                scroll: { name: "闪现符", desc: "瞬间移动一段距离，躲避危险" }
+            },
+            zombies: {
+                normal: { name: "普通僵尸", desc: "蓝色，行动缓慢，攻击力低，会主动追踪玩家，数量最多" },
+                sprinter: { name: "疾行僵尸", desc: "红色，行动迅速，随机移动（不主动追踪），攻击力中等" },
+                green: { name: "绿毒僵尸", desc: "绿色，行动较慢，远程发射3-5发毒弹，攻击距离350，冷却5秒" },
+                shield: { name: "护盾僵尸", desc: "黄色，移动缓慢，保护周围僵尸（增加30%速度），攻击力中等，冷却2秒" },
+                ghost: { name: "幽灵僵尸", desc: "紫色，半透明，移动速度快，可以穿墙，攻击距离较远，冷却1.5秒" }
+            },
+            cheats: {
+                invincible: { name: "无敌", desc: "不会受到伤害，无敌状态" },
+                killEnemies: { name: "可以击杀敌人", desc: "可以直接击杀僵尸，无需道具" },
+                autoHeal: { name: "自动回血", desc: "每5秒自动回复一滴生命值" },
+                attractItems: { name: "自动吸道具", desc: "靠近道具后自动吸附收集" },
+                unlockLevels: { name: "解锁所有关卡", desc: "可以直接选择任意关卡开始游戏" },
+                findArtifact: { name: "立即找到冥器", desc: "自动显示冥器和出口的位置" },
+                wallhack: { name: "穿墙模式", desc: "可以穿过墙壁自由移动" },
+                unlimitedItems: { name: "无限道具", desc: "使用道具后不会消耗，可以无限使用" },
+                getAllItems: { name: "获得所有道具", desc: "立即获得当前关卡的所有道具" },
+                invisible: { name: "隐身模式", desc: "僵尸无法发现玩家，不会主动攻击" },
+                fly: { name: "飞行模式", desc: "提高移动速度35%，免疫毒液减速效果和水域速度惩罚" }
+            }
+        },
+        cheats: {
+            title: "作弊选项",
+            options: [
+                "1. 无敌",
+                "2. 可以击杀敌人",
+                "3. 每5秒回复一滴血",
+                "4. 靠近道具后自动吸附道具",
+                "5. 解锁所有关卡",
+                "6. 立即找到冥器",
+                "7. 穿墙模式",
+                "8. 无限道具",
+                "9. 立即获得所有道具",
+                "10. 隐身模式",
+                "11. 照明模式",
+                "12. 飞行模式",
+                "13. 背景音乐"
+            ],
+            saveBtn: "保存设置",
+            closeBtn: "关闭菜单"
+        },
+        audioMenu: {
+            title: "音乐/音效设置",
+            bgm: "背景音乐",
+            sfx: "音效",
+            bgmVolume: "背景音乐音量",
+            sfxVolume: "音效音量",
+            closeBtn: "关闭设置"
+        }
+    },
+    EN: {
+        title: "Tomb Raider",
+        ver: "Survival V44.0",
+        p1: "Legendary ancient tombs hold countless treasures of gold and silver, but also ancient traps and resurrected zombie guards. As a Tomb Raider, you need to explore the 18-level underground maze. Each level is filled with danger. Only by opening the coffin and <b>finding the tomb-guarding Artifact</b> can you open the tunnel to the next level and return to the human world with glory.",
+        startBtn: "Start Raid",
+        manualBtn: "Game Manual",
+        cheatBtn: "Cheat Menu",
+        audioBtn: "Audio Settings",
+        level: "Level %s | %m",
+        trapLabel: "Trap",
+        artLabel: "Relic",
+        modalBtn: "Collect",
+        endTitle: "You Died",
+        endDesc: "Better luck next time.",
+        endBtn: "Try Again",
+        winTitle: "Victory!",
+        winDesc: "Artifacts found. You survived!",
+        winBtn: "Play Again",
+        items: {
+            candle: {n:"Ancient Lamp", d:"<b>Eternal Flame</b>: Max Vision Range."},
+            wine: {n:"Rice Wine", d:"<b>Vitality</b>: Restore 1 HP."},
+            hoof: {n:"Donkey Hoof", d:"<b>Repel</b>: Zombies fear you for 15s."},
+            jade: {n:"Jade Suit", d:"<b>Invincible</b>: Immune to ALL damage for 15s."},
+            compass: {n:"Compass", d:"<b>Feng Shui</b>: Points to Artifact, then Exit."},
+            herb: {n:"Healing Herb", d:"<b>Heal & Purify</b>: Restore 1 HP and remove poison."},
+            scroll: {n:"Teleport Scroll", d:"<b>Instant Move</b>: Warp to random safe location."}
+        },
+        msgs: {
+            start: "Entered Level %s",
+            hurt: "Took Damage!",
+            empty: "Empty...",
+            trap: "Trap Triggered!",
+            zombie: "Zombie Rise!",
+            candle: "Lamp Lit!",
+            compass: "Compass Active!",
+            heal: "HP Restored!",
+            repel: "Repel 15s!",
+            herb: "Healed & Purified!",
+            scroll: "Teleported!",
+            immune: "Invincible 15s!",
+            hole: "Exit Opened! Water Rising!"
+        },
+        levelNames: LEVEL_NAMES_EN,
+        trapNames: TRAP_NAMES_EN,
+        labels: { coffin: "Coffin", exit: "Exit", sprinter: "Sprinter", green: "Spitter" },
+        exitModal: { t: "Exit Found", d: "Enter next level?<br>(No return)", yes: "Enter" },
+        manual: {
+            title: "Game Manual",
+            itemsTitle: "📦 Items",
+            zombiesTitle: "🧟 Zombies",
+            cheatsTitle: "🎮 Cheats",
+            closeBtn: "Close Manual",
+            items: {
+                hoof: { name: "Donkey Hoof", desc: "Zombies flee for 15s. Touch to kill with explosion, immune to attacks." },
+                wine: { name: "Rice Wine", desc: "Immediately restore 1 HP (max 5 HP)." },
+                jade: { name: "Jade Armor", desc: "Immune to zombie attacks for 15s. Zombies die on touch." },
+                candle: { name: "Eternal Lamp", desc: "Illuminate surroundings, dispel darkness." },
+                compass: { name: "Feng Shui Compass", desc: "Show target direction, guide to artifact and exit." },
+                herb: { name: "Healing Herb", desc: "Remove poison effect for 15s. Regain 0.5 HP every 2s (max 2 HP)." },
+                scroll: { name: "Teleport Scroll", desc: "Instantly move a distance, avoid danger." }
+            },
+            zombies: {
+                normal: { name: "Normal Zombie", desc: "Blue, slow movement, low attack. Actively track player, most numerous." },
+                sprinter: { name: "Sprinter Zombie", desc: "Red, fast movement, random movement. Medium attack power." },
+                green: { name: "Green Poison Zombie", desc: "Green, slow movement. Fire 3-5 poison bullets. Range 350, cooldown 5s." },
+                shield: { name: "Shield Zombie", desc: "Yellow, slow movement. Boost nearby zombies speed by 30%. Medium attack, cooldown 2s." },
+                ghost: { name: "Ghost Zombie", desc: "Purple, translucent. Fast movement, can walk through walls. Long attack range, cooldown 1.5s." }
+            },
+            cheats: {
+                invincible: { name: "Invincible", desc: "No damage taken, invincible state" },
+                killEnemies: { name: "Can Kill Enemies", desc: "Can directly kill zombies without items" },
+                autoHeal: { name: "Auto Heal", desc: "Automatically recover 1 HP every 5 seconds" },
+                attractItems: { name: "Auto Attract Items", desc: "Automatically attract and collect items when nearby" },
+                unlockLevels: { name: "Unlock All Levels", desc: "Can directly select any level to start" },
+                findArtifact: { name: "Find Artifact Immediately", desc: "Automatically show positions of artifacts and exits" },
+                wallhack: { name: "Wallhack Mode", desc: "Can move freely through walls" },
+                unlimitedItems: { name: "Unlimited Items", desc: "Items won't be consumed after use, can be used infinitely" },
+                getAllItems: { name: "Get All Items", desc: "Immediately obtain all items in current level" },
+                invisible: { name: "Invisibility Mode", desc: "Zombies can't find player, won't attack actively" },
+                fly: { name: "Fly Mode", desc: "Increase movement speed by 35%, immune to venom slowdown and water speed penalty" }
+            }
+        },
+        cheats: {
+            title: "Cheat Options",
+            options: [
+                "1. Invincible",
+                "2. Can Kill Enemies",
+                "3. Regenerate 1 HP every 5s",
+                "4. Auto Collect Items",
+                "5. Unlock All Levels",
+                "6. Find Artifact Immediately",
+                "7. No Clip Mode",
+                "8. Infinite Items",
+                "9. Get All Items Now",
+                "10. Invisibility Mode",
+                "11. Lighting Mode",
+                "12. Flying Mode",
+
+            ],
+            saveBtn: "Save Settings",
+            closeBtn: "Close Menu"
+        },
+        audioMenu: {
+            title: "Audio Settings",
+            bgm: "Background Music",
+            sfx: "Sound Effects",
+            bgmVolume: "BGM Volume",
+            sfxVolume: "SFX Volume",
+            closeBtn: "Close Settings"
+        }
+    }
+};
+
+let curLang = 'CN';
+
+// --- Audio ---
+const AudioSys = {
+    ctx: null, gain: null, lastHurt: 0,
+    bgm: null, bgmGain: null, bgmPlaying: false,
+    soundEffectsEnabled: true, bgmEnabled: true,
+    init: function() {
+        try {
+            window.AudioContext = window.AudioContext || window.webkitAudioContext;
+            this.ctx = new AudioContext();
+            this.gain = this.ctx.createGain();
+            this.gain.gain.value = 0.5;
+            this.gain.connect(this.ctx.destination);
+            
+            // 背景音乐相关
+            this.bgmGain = this.ctx.createGain();
+            this.bgmGain.gain.value = 0.2; // 背景音乐音量较低
+            this.bgmGain.connect(this.ctx.destination);
+            
+            const d=this.ctx.createDelay(); d.delayTime.value=0.2;
+            const dg=this.ctx.createGain(); dg.gain.value=0.2;
+            this.gain.connect(d); d.connect(dg); dg.connect(this.ctx.destination);
+            this.ctx.resume();
+            
+            // 初始化背景音乐
+            this.initBackgroundMusic();
+        } catch(e) {}
+    },
+    
+    // 创建并播放背景音乐
+    // 创建并播放背景音乐
+    initBackgroundMusic: function() {
+        if(!this.ctx) return;
+        
+        // 创建一个阴森恐怖但无低频噪音的背景音乐
+        const t = this.ctx.currentTime;
+        const bgm = this.ctx.createBufferSource();
+        const bufferDuration = 60; // 60秒长的背景音乐
+        const buffer = this.ctx.createBuffer(1, this.ctx.sampleRate * bufferDuration, this.ctx.sampleRate);
+        const data = buffer.getChannelData(0);
+        
+        // 创建阴森恐怖的音效，移除低频噪音
+        for(let i = 0; i < buffer.length; i++) {
+            const time = i / this.ctx.sampleRate;
+            
+            let sample = 0;
+            
+            // 1. 基础阴森氛围：使用中频噪音代替低频噪音
+            const midFreqNoise = 0.1 * (Math.random() - 0.5);
+            sample += midFreqNoise;
+            
+            // 2. 不和谐的和声：制造紧张感，使用中频范围
+            const dissonantFreq = 200 + 50 * Math.sin(0.2 * time); // 中频范围
+            sample += 0.12 * Math.sin(2 * Math.PI * dissonantFreq * 1.05 * time); // 不和谐的五度音
+            sample += 0.08 * Math.sin(2 * Math.PI * dissonantFreq * 1.1 * time); // 更不和谐的音程
+            
+            // 3. 随机的恐怖音效：突然的中频噪音爆发
+            if(Math.random() < 0.008) { // 适当提高频率，增强恐怖感
+                const scareVolume = 0.25 + Math.random() * 0.15;
+                sample += scareVolume * (Math.random() - 0.5);
+            }
+            
+            // 4. 周期性的恐怖音效：营造规律的紧张感，使用中频和高频
+            if(time % 12 < 1.0) { // 更频繁的恐怖音效
+                const effectTime = time % 12;
+                // 尖锐的中频音效
+                sample += 0.18 * Math.sin(2 * Math.PI * 300 * effectTime) * Math.exp(-4 * effectTime);
+                // 另一个不和谐的中频音效
+                sample += 0.12 * Math.sin(2 * Math.PI * 400 * effectTime * 1.1) * Math.exp(-3 * effectTime);
+            }
+            
+            // 5. 环境回声效果：增强空间感
+            if(Math.random() < 0.03) {
+                const echoDelay = 0.1 + Math.random() * 0.2;
+                const echoSample = i - Math.floor(echoDelay * this.ctx.sampleRate);
+                if(echoSample >= 0) {
+                    sample += 0.05 * data[echoSample];
+                }
+            }
+            
+            // 6. 音量调制：缓慢的音量变化，增强氛围
+            const volumeMod = 0.3 + 0.2 * Math.sin(0.05 * time);
+            sample *= volumeMod;
+            
+            // 7. 限制音量，避免过载
+            sample = Math.max(-0.4, Math.min(0.4, sample));
+            
+            data[i] = sample;
+        }
+        
+        bgm.buffer = buffer;
+        bgm.loop = true;
+        bgm.connect(this.bgmGain);
+        bgm.start();
+        
+        this.bgm = bgm;
+        this.bgmPlaying = true;
+    },
+    
+    // 停止背景音乐
+    stopBackgroundMusic: function() {
+        if(this.bgm) {
+            this.bgm.stop();
+            this.bgm = null;
+            this.bgmPlaying = false;
+        }
+    },
+    
+    // 设置背景音乐音量
+    setBgmVolume: function(volume) {
+        if(this.bgmGain) {
+            this.bgmGain.gain.value = Math.max(0, Math.min(1, volume));
+        }
+    },
+    
+    // 设置音效音量
+    setSoundEffectsVolume: function(volume) {
+        if(this.gain) {
+            this.gain.gain.value = Math.max(0, Math.min(1, volume));
+        }
+    },
+    
+    // 切换音效开关
+    toggleSoundEffects: function() {
+        this.soundEffectsEnabled = !this.soundEffectsEnabled;
+        if(this.gain) {
+            this.gain.gain.value = this.soundEffectsEnabled ? 0.5 : 0;
+        }
+        return this.soundEffectsEnabled;
+    },
+    
+    // 切换背景音乐开关
+    toggleBgm: function() {
+        this.bgmEnabled = !this.bgmEnabled;
+        if(this.bgmEnabled && !this.bgmPlaying) {
+            this.initBackgroundMusic();
+        } else if(!this.bgmEnabled && this.bgmPlaying) {
+            this.stopBackgroundMusic();
+        }
+        return this.bgmEnabled;
+    },
+    tone: function(f, type, dur, vol=0.1, slide=null) {
+        if(!this.ctx || !this.soundEffectsEnabled) return;
+        const t = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        osc.type = type; osc.frequency.setValueAtTime(f, t);
+        if(slide) osc.frequency.linearRampToValueAtTime(slide, t+dur);
+        g.gain.setValueAtTime(0, t);
+        g.gain.linearRampToValueAtTime(vol, t+dur*0.1);
+        g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+        osc.connect(g); g.connect(this.gain);
+        osc.start(t); osc.stop(t+dur+0.2);
+    },
+    playStep: function() { 
+        if(!this.ctx) return;
+        // 优化脚步声：使用更柔和的波形和自然的频率变化
+        const baseFreq = 80 + Math.random() * 20; // 80-100Hz 基础频率
+        const endFreq = baseFreq * 0.6; // 下降到60%
+        const waveType = Math.random() < 0.5 ? 'sine' : 'triangle'; // 交替使用正弦波和三角波
+        this.tone(baseFreq, waveType, 0.12, 0.1, endFreq);
+    },
+    playOpen: function() {
+        if(!this.ctx) return;
+        const t=this.ctx.currentTime, o=this.ctx.createOscillator(), g=this.ctx.createGain(), f=this.ctx.createBiquadFilter();
+        o.type='triangle'; o.frequency.setValueAtTime(50,t); o.frequency.exponentialRampToValueAtTime(30,t+0.8);
+        f.type='lowpass'; f.frequency.value=200;
+        g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(0.6,t+0.1); g.gain.linearRampToValueAtTime(0,t+1.0);
+        o.connect(f); f.connect(g); g.connect(this.gain); o.start(t); o.stop(t+1.1);
+    },
+    playItem: function(s) { 
+        if(s) { this.tone(523, 'sine', 0.5, 0.2); setTimeout(()=>this.tone(784, 'sine', 1.0, 0.2), 100); }
+        else this.tone(880, 'sine', 0.1, 0.1);
+    },
+    playTrap: function(dist) { 
+        const maxDist = 600; if(dist > maxDist) return;
+        const vol = Math.max(0, 1 - dist/maxDist) * 0.4;
+        this.tone(600, 'sawtooth', 0.2, vol, 200); 
+    },
+    playAttack: function() { this.tone(150, 'sawtooth', 0.3, 0.3, 50); },
+    playHurt: function() { 
+        const now = Date.now();
+        if(now - this.lastHurt > 1000) { 
+            if(this.ctx) {
+                this.tone(120, 'sine', 0.2, 0.5, 80); 
+                setTimeout(()=>this.tone(60, 'triangle', 0.3, 0.4), 50);
+            }
+            this.lastHurt = now;
+        }
+    },
+    playUse: function() { this.tone(400, 'sine', 1.0, 0.2, 800); }
+};
+
+// --- Input ---
+const Input = { x:0, y:0, active:false, keys:{}, sprint:false };
+
+(function(){
+    // Touch
+    const z=document.getElementById('joystick-zone'), k=document.getElementById('joystick-knob');
+    const h = (e,end)=>{
+        const t=e.touches?e.touches[0]:e, r=z.getBoundingClientRect();
+        if(end){Input.active=false;Input.x=0;Input.y=0;k.style.transform='translate(-50%,-50%)';return;}
+        let dx=t.clientX-(r.left+r.width/2), dy=t.clientY-(r.top+r.height/2);
+        const d=Math.min(Math.hypot(dx,dy),70), a=Math.atan2(dy,dx);
+        Input.x=Math.cos(a)*d/70; Input.y=Math.sin(a)*d/70; Input.active=true;
+        k.style.transform=`translate(calc(-50% + ${Input.x*d}px), calc(-50% + ${Input.y*d}px))`;
+    };
+    z.addEventListener('touchstart',e=>{e.preventDefault();h(e)},{passive:false});
+    z.addEventListener('touchmove',e=>{e.preventDefault();h(e)},{passive:false});
+    z.addEventListener('touchend',e=>{e.preventDefault();h(e,1)},{passive:false});
+    z.addEventListener('mousedown',e=>{Input.m=1;h(e)});
+    window.addEventListener('mousemove',e=>{if(Input.m)h(e)});
+    window.addEventListener('mouseup',e=>{if(Input.m){Input.m=0;h(e,1)}});
+
+    // Sprint Button (Touch)
+    const sb = document.getElementById('sprint-btn');
+    sb.addEventListener('touchstart',e=>{e.preventDefault();Input.sprint=true;sb.style.background='rgba(255,215,0,0.3)';},{passive:false});
+    sb.addEventListener('touchend',e=>{e.preventDefault();Input.sprint=false;sb.style.background='rgba(255,255,255,0.1)';},{passive:false});
+
+    // Keyboard
+    window.addEventListener('keydown', e => {
+        Input.keys[e.code] = true;
+        if(e.code === 'ShiftLeft') Input.sprint = true;
+        updateKeyDir();
+    });
+    window.addEventListener('keyup', e => {
+        Input.keys[e.code] = false;
+        if(e.code === 'ShiftLeft') Input.sprint = false;
+        updateKeyDir();
+    });
+
+    function updateKeyDir() {
+        let kx = 0, ky = 0;
+        if (Input.keys['ArrowUp'] || Input.keys['KeyW']) ky -= 1;
+        if (Input.keys['ArrowDown'] || Input.keys['KeyS']) ky += 1;
+        if (Input.keys['ArrowLeft'] || Input.keys['KeyA']) kx -= 1;
+        if (Input.keys['ArrowRight'] || Input.keys['KeyD']) kx += 1;
+
+        if (kx !== 0 || ky !== 0) {
+            const len = Math.hypot(kx, ky);
+            if (len > 0) { kx /= len; ky /= len; }
+            Input.x = kx; Input.y = ky; Input.active = true;
+        } else if (!Input.m) { 
+             if(!z.matches(':active')) { Input.active = false; Input.x=0; Input.y=0; }
+        }
+    }
+})();
+
+class FloatText {
+    constructor(x,y,t,c){this.x=x;this.y=y;this.t=t;this.c=c;this.life=60;}
+    update(){this.y-=0.5;this.life--;}
+    draw(ctx){
+        ctx.globalAlpha=this.life/60; ctx.fillStyle=this.c; ctx.font="bold 16px serif"; ctx.textAlign="center";
+        ctx.fillText(this.t,this.x,this.y); ctx.globalAlpha=1;
+    }
+}
+
+class Effect {
+    constructor(x,y,type){this.x=x;this.y=y;this.type=type;this.life=1.0;}
+    update(dt){this.life-=dt*2; if(this.life<0)this.dead=1;}
+    draw(ctx){
+        ctx.save(); ctx.translate(this.x,this.y);
+        ctx.globalAlpha=this.life;
+        if(this.type==='gold') { 
+            ctx.strokeStyle='#ffd700'; ctx.lineWidth=2;
+            for(let i=0;i<8;i++){ ctx.rotate(0.785); ctx.beginPath(); ctx.moveTo(10,0); ctx.lineTo(30+Math.random()*10,0); ctx.stroke(); }
+        } else if(this.type==='burst') { 
+            ctx.fillStyle='#b71c1c'; ctx.beginPath(); ctx.arc(0,0,(1-this.life)*50,0,6.28); ctx.fill();
+        }
+        ctx.restore();
+    }
+}
+
+// --- Entities ---
+class Entity { constructor(x,y,t){this.x=x;this.y=y;this.type=t;this.dead=0;} }
+
+class GroundItem extends Entity {
+    constructor(x,y,code){super(x,y,'ground_item');this.code=code;this.refreshTimer=0;this.isRefreshing=false;}
+    update(dt, p) {
+        if(this.isRefreshing) {
+            this.refreshTimer += dt;
+            if(this.refreshTimer >= 15) {
+                // 15秒冷却后在原位置刷新随机道具，包含所有新道具
+                const items = ['item_hoof', 'item_wine', 'item_jade', 'item_candle', 'item_compass', 'item_herb', 'item_scroll'];
+                this.code = items[Math.floor(Math.random() * items.length)];
+                this.isRefreshing = false;
+                this.refreshTimer = 0;
+            }
+        } else {
+            // 只有当自动吸附功能未开启时，才使用默认的近距离拾取逻辑
+            if(!Game.cheats.autoCollectItems && Math.hypot(this.x-p.x, this.y-p.y) < 30) {
+                Game.getItem(this.code); 
+                this.isRefreshing = true; // 开始刷新计时
+                this.refreshTimer = 0;
+            }
+        }
+    }
+    draw(ctx) {
+        if(this.isRefreshing) {
+            // 绘制刷新倒计时
+            const progress = this.refreshTimer / 15;
+            ctx.shadowBlur=10; ctx.shadowColor='#aaa';
+            ctx.beginPath(); 
+            ctx.arc(0,10,15,0,Math.PI*2*progress, false); 
+            ctx.strokeStyle='#aaa'; 
+            ctx.lineWidth=2; 
+            ctx.stroke(); 
+            ctx.shadowBlur=0;
+            
+            ctx.fillStyle='#aaa'; 
+            ctx.font='12px serif'; 
+            ctx.textAlign='center';
+            ctx.fillText(Math.ceil(15 - this.refreshTimer), 0, 15);
+        } else {
+            const iKey = this.code.replace('item_', '');
+            const colors = {candle:'#ff8a80', wine:'#fff', hoof:'#a1887f', jade:'#a5d6a7', compass:'#ffd700', herb:'#81c784', scroll:'#ffd54f'};
+            const yOff = Math.sin(Date.now()/300)*5;
+            const iconMap = {candle:'🪔', wine:'🍶', hoof:'🐴', jade:'🥋', compass:'🧭', herb:'🌿', scroll:'📜'};
+            ctx.font = "24px serif"; ctx.textAlign = "center";
+            ctx.fillText(iconMap[iKey], 0, yOff);
+            ctx.fillStyle = '#fff'; ctx.font = "12px serif";
+            ctx.fillText(LANG[curLang].items[iKey].n, 0, yOff - 20); 
+            
+            ctx.shadowBlur=15; ctx.shadowColor=colors[iKey];
+            ctx.beginPath(); ctx.arc(0,10,8,0,6.28); ctx.fillStyle=colors[iKey]; ctx.fill(); ctx.shadowBlur=0;
+        }
+    }
+}
+
+class Coffin extends Entity {
+    constructor(x,y,c){super(x,y,'coffin');this.content=c;this.opened=0;this.shake=0;this.lidOffset=0;this.interactTimer=0;}
+    interact(dt, p) {
+        if(this.opened) return;
+        if(Math.hypot(this.x-p.x, this.y-p.y) < 45) {
+            this.interactTimer += dt;
+            if(this.interactTimer > 0.6) {
+                this.open();
+            }
+        } else {
+            this.interactTimer = 0;
+        }
+    }
+    open() {
+        this.opened = 1; this.shake = 30; AudioSys.playOpen();
+        setTimeout(() => {
+            if(this.content === 'artifact') {
+                Game.getArtifact();
+                Game.addText(this.x, this.y, ARTIFACTS[Game.lvl-1][curLang==='CN'?'n':'en'], '#ffd700');
+                Game.spawn(new Effect(this.x,this.y,'gold'));
+            }
+            else if(this.content === 'zombie') { 
+                Game.spawn(new Zombie(this.x,this.y+20, 0)); 
+                Game.addText(this.x, this.y, LANG[curLang].msgs.zombie, '#f44336');
+                Game.spawn(new Effect(this.x,this.y,'burst'));
+                AudioSys.playAttack(); 
+            }
+            else if(this.content === 'trap') {
+                 Game.spawn(new Trap(this.x,this.y+40, Game.lvl-1));
+                 Game.addText(this.x, this.y, LANG[curLang].msgs.trap, '#f44336');
+                 AudioSys.playTrap(0);
+            }
+            else { 
+                Game.addText(this.x, this.y, LANG[curLang].msgs.empty, '#aaa'); 
+            }
+        }, 600);
+    }
+    update(dt) {
+        if(this.opened && this.lidOffset < 20) {
+            this.lidOffset += dt * 20; 
+        }
+    }
+    draw(ctx) {
+        if(this.shake>0){ctx.translate((Math.random()-.5)*4,0);this.shake--;}
+        if(!this.opened) {
+            ctx.fillStyle = '#aaa'; ctx.font='12px serif'; ctx.textAlign='center';
+            ctx.fillText(LANG[curLang].labels.coffin, 0, -50);
+        }
+        ctx.save();
+        ctx.rotate(Math.PI/2); 
+        
+        ctx.fillStyle = '#212121'; 
+        ctx.beginPath();
+        ctx.moveTo(-18, -35); ctx.lineTo(18, -35); ctx.lineTo(14, 35); ctx.lineTo(-14, 35); ctx.closePath(); ctx.fill();
+        
+        if(this.opened) {
+            ctx.save();
+            ctx.translate(this.lidOffset, -this.lidOffset); 
+            ctx.rotate(-0.2); 
+        }
+        
+        ctx.fillStyle = '#757575'; 
+        ctx.beginPath();
+        ctx.moveTo(-18, -35); ctx.lineTo(18, -35); ctx.lineTo(14, 35); ctx.lineTo(-14, 35); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = '#616161'; ctx.beginPath(); ctx.arc(0, -20, 5, 0, Math.PI*2); ctx.fill();
+        
+        if(!this.opened) {
+            ctx.fillStyle='#ffd700'; ctx.fillRect(-5,-10,10,20);
+            ctx.fillStyle='#b71c1c'; ctx.font='12px serif'; ctx.textAlign="left"; ctx.fillText('敕',-6,5);
+        }
+
+        if(this.opened) ctx.restore();
+        ctx.restore();
+        
+        if(this.interactTimer > 0 && !this.opened) {
+            ctx.fillStyle = '#0f0';
+            ctx.fillRect(-20, -60, 40 * (this.interactTimer/0.6), 5);
+        }
+    }
+}
+
+class Zombie extends Entity {
+    constructor(x,y,type=0){super(x,y,'zombie');
+        this.zType = type; // 0: Blue, 1: Red (Sprinter), 2: Green (Spitter), 3: Yellow (Shield), 4: Purple (Ghost)
+        this.spdBase = type===1 ? CONFIG.SPRINTER_SPD : 
+                      type===2 ? CONFIG.GREEN_SPD : 
+                      type===3 ? CONFIG.ZOMBIE_SPD * 0.8 : // Guardian Zombie - slower
+                      type===4 ? CONFIG.ZOMBIE_SPD * 1.2 : // Ghost Zombie - faster
+                      CONFIG.ZOMBIE_SPD + Game.lvl*5;
+        this.spd = this.spdBase;
+        this.protected = false;
+        this.dir = Math.random()*6.28; this.changeDirT = 0;
+        this.attackCD = 0;
+        
+        // New zombie specific properties
+        if(this.zType === 3) { // Shield Zombie (Yellow) - Guardian Type
+            this.guardRange = 150; // Range to protect other zombies
+            this.protecting = []; // Zombies being protected
+        }
+        if(this.zType === 4) { // Ghost Zombie
+            this.transparent = 0.6; // Transparency level
+            this.wallPass = true; // Can pass through walls
+        }
+    }
+    update(dt,p) {
+        const oldX=this.x, oldY=this.y;
+        const dx=p.x-this.x, dy=p.y-this.y, d=Math.hypot(dx,dy);
+        let repel = p.buffs.hoof > 0;
+        
+        // Check if player is invisible
+        const invisible = Game.cheats.invisibility;
+        
+        if(this.zType === 0 || this.zType === 2 || this.zType === 3 || this.zType === 4) { // Blue, Green, Guardian, Ghost
+                // Ghost has larger detection range
+                const detectionRange = this.zType === 4 ? 250 : 200;
+                const detectionRangeMoving = this.zType === 4 ? 400 : 350;
+                let active = d<detectionRange || (Input.active && d<detectionRangeMoving);
+                // Don't detect player if invisible
+                if(invisible) active = false;
+                
+                if(active || repel) {
+                    let tx=dx, ty=dy, s=this.spd;
+                    if(repel && d<350) { tx=-dx; ty=-dy; s=this.spd*1.5; }
+                    if(MapSys.get(this.x,this.y)===TERRAIN.WATER) s*=0.4;
+                    if(!repel || d<350) {
+                        this.x += (tx/d)*s*dt; 
+                        this.y += (ty/d)*s*dt; 
+                        
+                        // Check wall collision except for Ghost Zombie
+                        if(this.zType !== 4) {
+                            if(MapSys.get(this.x,this.y)===TERRAIN.WALL) {
+                                this.x=oldX; 
+                                this.y=oldY;
+                            }
+                        }
+                    }
+                }
+            
+            // Shield Zombie (Yellow) - Guardian behavior
+            if(this.zType === 3) {
+                this.protecting = [];
+                // Find nearby zombies to protect
+                Game.ents.forEach(e => {
+                    if(e.type === 'zombie' && e.zType !== 3 && e !== this) {
+                        const zdx = e.x - this.x;
+                        const zdy = e.y - this.y;
+                        const zd = Math.hypot(zdx, zdy);
+                        if(zd < this.guardRange) {
+                            this.protecting.push(e);
+                            // Apply protection buff: increased speed
+                            e.protected = true;
+                            e.spd = e.spdBase * 1.3; // 30% speed boost when protected (based on base speed)
+                        } else {
+                            // Remove protection buff if outside range
+                            e.protected = false;
+                            e.spd = e.spdBase; // Reset to base speed
+                        }
+                    }
+                });
+            }
+            
+            // Blue Attack
+            if(this.zType === 0) {
+                if(this.attackCD > 0) this.attackCD -= dt;
+                // Don't attack invisible player
+                if(!repel && !invisible && d<20 && this.attackCD <= 0) {
+                    p.hit(); AudioSys.playAttack(); this.attackCD = 1.0; 
+                }
+            }
+            
+            // Green Attack (Spit)
+            if(this.zType === 2) {
+                this.attackCD -= dt;
+                // Don't attack invisible player
+                if(!repel && !invisible && d < 350 && this.attackCD <= 0) { // Increased range to 350
+                    const ang = Math.atan2(dy, dx);
+                    const numProjectiles = 3 + Math.floor(Math.random() * 3); // 3-5 projectiles
+                    const spread = 0.5; // Increased angle spread to 0.5 radians
+                    
+                    for(let i = 0; i < numProjectiles; i++) {
+                        // Calculate spread angle with slight random variation
+                        const spreadAngle = (i - Math.floor(numProjectiles/2)) * (spread/numProjectiles) + (Math.random() - 0.5) * 0.15;
+                        const projectileAng = ang + spreadAngle;
+                        Game.spawn(new Projectile(this.x, this.y, projectileAng, 'VENOM'));
+                    }
+                    
+                    AudioSys.playTrap(d);
+                    this.attackCD = 5.0; // 5 seconds cooldown
+                }
+            }
+            
+            // Shield Attack
+            if(this.zType === 3) {
+                if(this.attackCD > 0) this.attackCD -= dt;
+                // Don't attack invisible player
+                if(!repel && !invisible && d<20 && this.attackCD <= 0) {
+                    p.hit(); AudioSys.playAttack(); this.attackCD = 2.0; // Longer cooldown
+                }
+            }
+            
+            // Ghost Attack
+            if(this.zType === 4) {
+                if(this.attackCD > 0) this.attackCD -= dt;
+                // Don't attack invisible player
+                if(!repel && !invisible && d<25 && this.attackCD <= 0) {
+                    p.hit(); AudioSys.playAttack(); this.attackCD = 1.5; // Medium cooldown
+                }
+            }
+
+        } else { // Red Sprinter
+            this.changeDirT -= dt;
+            if(this.changeDirT <= 0) { this.changeDirT = 1.0 + Math.random(); this.dir = Math.random() * 6.28; }
+            let vx = Math.cos(this.dir) * this.spd; let vy = Math.sin(this.dir) * this.spd;
+            this.x += vx * dt; if(MapSys.get(this.x, this.y) === TERRAIN.WALL) { this.x = oldX; this.dir = Math.PI - this.dir; }
+            this.y += vy * dt; if(MapSys.get(this.x, this.y) === TERRAIN.WALL) { this.y = oldY; this.dir = -this.dir; }
+            
+            // Don't attack invisible player
+            if(!repel && !invisible && d<20) {
+                p.hit();
+                Game.spawn(new Effect(this.x, this.y, 'burst')); 
+                AudioSys.playAttack();
+                this.dead = 1; 
+            }
+        }
+        this.hop = Math.abs(Math.sin(Date.now()/(this.zType===1?100:200)))*-8;
+    }
+    draw(ctx){
+        ctx.translate(0,this.hop||0);
+        if(Game.p.buffs.hoof>0) { ctx.fillStyle='#f00'; ctx.font='20px serif'; ctx.fillText('!', 0, -50); }
+        
+        // Shield Zombie (Yellow) - Draw protection range
+        if(this.zType === 3) {
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = '#fbc02d';
+            ctx.beginPath();
+            ctx.arc(0, 0, this.guardRange, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+        }
+        
+        let color = '#283593'; // Blue
+        if(this.zType === 1) color = '#b71c1c'; // Red
+        if(this.zType === 2) color = '#2e7d32'; // Green
+        if(this.zType === 3) color = '#fbc02d'; // Yellow (Shield)
+        if(this.zType === 4) color = '#7b1fa2'; // Purple (Ghost)
+        
+        // Ghost transparency
+        if(this.zType === 4) {
+            ctx.globalAlpha = this.transparent;
+        }
+        
+        ctx.fillStyle = '#000'; ctx.fillRect(-10,-42,20,5); ctx.fillRect(-6,-48,12,6); // Hat
+        ctx.fillStyle = this.zType===1 ? '#ff5252' : '#e53935'; ctx.beginPath(); ctx.arc(0,-50,3,0,6.28); ctx.fill();
+        
+        ctx.fillStyle = color; ctx.fillRect(-12,-25,24,25); // Robe
+        ctx.fillStyle='#e0e0e0'; ctx.beginPath(); ctx.arc(0,-30,9,0,6.28); ctx.fill(); // Head
+        ctx.fillStyle = color; ctx.fillRect(-14, -28, 6, 20); ctx.fillRect(8, -28, 6, 20); // Arms
+        ctx.fillStyle='#ffea00'; ctx.fillRect(-3,-38,6,12); // Tag
+        
+        if(this.zType === 2) { // Green particle
+             ctx.fillStyle='rgba(0,255,0,0.5)'; ctx.beginPath(); ctx.arc(0,0,15,0,6.28); ctx.fill();
+        }
+        
+        // Draw guardian range for Yellow Zombie
+        if(this.zType === 3) {
+            ctx.globalAlpha = 0.1;
+            ctx.fillStyle = '#fbc02d';
+            ctx.beginPath();
+            ctx.arc(0, 0, this.guardRange, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.globalAlpha = 1;
+            
+            // Draw guardian symbol on Yellow Zombie
+            ctx.strokeStyle = '#ffeb3b';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.arc(0, -10, 25, 0, Math.PI * 2);
+            ctx.stroke();
+            
+            // Draw shield symbol
+            ctx.fillStyle = '#ffeb3b';
+            ctx.beginPath();
+            ctx.moveTo(0, -15);
+            ctx.lineTo(-8, -5);
+            ctx.lineTo(0, 5);
+            ctx.lineTo(8, -5);
+            ctx.closePath();
+            ctx.fill();
+        }
+        
+        // Draw protection indicator for zombies being protected
+        if(this.protected) {
+            ctx.strokeStyle = '#ffeb3b';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(0, -10, 35, 0, Math.PI * 2);
+            ctx.stroke();
+        }
+        
+        // Reset transparency for Ghost
+        if(this.zType === 4) {
+            ctx.globalAlpha = 1;
+        }
+    }
+}
+
+class Trap extends Entity {
+    constructor(x,y,lvlIndex){
+        super(x,y,'trap');
+        this.life=3; this.cd=Math.random(); 
+        const data = LEVELS_DATA[Math.min(lvlIndex,17)];
+            this.pType = data.type === 'MIX' ? Object.keys(PROJ_TYPES)[Math.floor(Math.random()*4)] : data.type;
+        this.color = data.col;
+        this.lvlIdx = Math.min(lvlIndex,17);
+        this.name = LANG[curLang].trapNames[this.lvlIdx];
+        // Store delay for update method
+        this.delay = data.delay;
+    }
+    update(dt,p){
+        const dist = Math.hypot(this.x-p.x, this.y-p.y);
+        if(dist < 400) {
+            this.cd-=dt;
+            // Increase trap attack frequency based on level
+            const levelFactor = 1 - (Game.lvl - 1) * 0.02; // Slower attack frequency increase
+            const baseCD = this.delay * levelFactor;
+            if(this.cd<0){
+                this.cd = baseCD + Math.random()*0.3; 
+                const pdx=p.x-this.x, pdy=p.y-this.y, ang=Math.atan2(pdy,pdx);
+                Game.spawn(new Projectile(this.x,this.y,ang,this.pType)); 
+                // Multiple projectiles for higher levels
+                if(Game.lvl > 17) { // Only spawn extra projectiles in final level
+                    // Spawn 1 additional projectile with slight angle variation
+                    Game.spawn(new Projectile(this.x,this.y,ang+0.2,this.pType));
+                }
+                AudioSys.playTrap(dist);
+            }
+        }
+    }
+    draw(ctx){
+        ctx.fillStyle=this.color; ctx.fillRect(-15,-20,30,20); 
+        ctx.fillStyle='#212121'; ctx.beginPath(); ctx.moveTo(-15,-20); ctx.lineTo(-18,0); ctx.lineTo(18,0); ctx.lineTo(15,-20); ctx.fill();
+        ctx.fillStyle='#f44336'; const pulse = 3 + Math.sin(Date.now()/100)*2; ctx.beginPath(); ctx.arc(0,-28, pulse, 0, 6.28); ctx.fill();
+        
+        // Add trap icons based on projectile type
+        const trapIcons = {ARROW: '🏹', STONE: '🪨', FIRE: '🔥', LOG: '🪵', MIX: '⚔️'};
+        const icon = trapIcons[this.pType] || '⚠️';
+        ctx.font = '20px serif'; ctx.textAlign='center'; ctx.fillStyle='#fff';
+        ctx.fillText(icon, 0, -10);
+        
+        ctx.fillStyle = '#ff5252'; ctx.font = 'bold 12px serif'; ctx.textAlign='center'; 
+        ctx.fillText(LANG[curLang].trapNames[this.lvlIdx], 0, -45);
+    }
+}
+
+class Projectile extends Entity {
+    constructor(x,y,a,type){super(x,y,'proj');
+        this.info = PROJ_TYPES[type] || PROJ_TYPES.ARROW;
+        this.vx=Math.cos(a)*this.info.spd; this.vy=Math.sin(a)*this.info.spd;
+        this.life=3.0; this.ang=a;
+    }
+    update(dt,p){
+        this.life-=dt; if(this.life<0)this.dead=1;
+        this.x+=this.vx*dt; this.y+=this.vy*dt;
+        if(Math.hypot(this.x-p.x,this.y-p.y)<this.info.size+10){
+            if(p.buffs.jade > 0) this.dead = 1; 
+            else if(this.info === PROJ_TYPES.VENOM) {
+                // Venom projectile applies slow effect instead of damage
+                if(p.buffs.venom <= 0) { // Only apply if not already slowed
+                    p.buffs.venom = 3.0; // Slow for 3 seconds
+                }
+                this.dead=1;
+            } else { 
+                p.hit(); this.dead=1; 
+            }
+        }
+        if(MapSys.get(this.x,this.y)===TERRAIN.WALL) this.dead=1;
+    }
+    draw(ctx){
+        ctx.rotate(this.ang); ctx.fillStyle=this.info.col;
+        if(this.info.shape === 'rect') { ctx.fillRect(-10, -5, 20, 10); } 
+        else { ctx.beginPath(); ctx.arc(0,0,this.info.size,0,6.28); ctx.fill(); }
+        if(this.info.trail) { ctx.strokeStyle=this.info.col; ctx.globalAlpha=0.5; ctx.beginPath(); ctx.moveTo(-5,0); ctx.lineTo(-20,0); ctx.stroke(); ctx.globalAlpha=1; }
+    }
+}
+
+class Player extends Entity {
+    constructor(x,y){super(x,y,'player');this.hp=5;this.halfHp=0;this.sight=CONFIG.BASE_SIGHT;this.inv=0;this.buffs={hoof:0,candle:0,jade:0,autoHeal:0,venom:0,compass:0,herb:0};this.walkT=0;this.hasCompass=0;this.stepPhase=0;this.lastHurtTime=Date.now();this.lastHealTime=Date.now();this.autoHealTimer=0;this.autoHealCooldown=0;this.herbHealTimer=0;this.herbHealAmount=0;}
+    update(dt){
+        if(this.inv>0)this.inv-=dt;
+        if(this.buffs.hoof>0) this.buffs.hoof-=dt;
+        if(this.buffs.candle>0) this.buffs.candle-=dt;
+        if(this.buffs.jade>0) this.buffs.jade-=dt;
+        if(this.buffs.autoHeal>0) this.buffs.autoHeal-=dt;
+        if(this.buffs.venom>0 && this.buffs.herb<=0) this.buffs.venom-=dt; // 止血草buff期间暂停中毒计时
+        if(this.buffs.compass>0) this.buffs.compass-=dt;
+        if(this.buffs.herb>0) this.buffs.herb-=dt;
+        if(this.autoHealCooldown>0) this.autoHealCooldown-=dt;
+        // Remove this line because autoHealTimer is managed in Game.loop
+        // if(this.autoHealTimer>0) this.autoHealTimer-=dt;
+        
+        // Infinite items cheat: automatically refresh buffs when they expire
+        if(Game.cheats.infiniteItems) {
+            if(this.buffs.hoof <= 0) this.buffs.hoof = 15;
+            if(this.buffs.candle <= 0) this.buffs.candle = 15;
+            if(this.buffs.jade <= 0) this.buffs.jade = 15;
+            if(this.buffs.herb <= 0) this.buffs.herb = 15;
+            if(this.buffs.compass <= 0) this.buffs.compass = 15;
+        }
+        
+        const oldX=this.x, oldY=this.y;
+        let s=160; 
+        if(Input.sprint) s *= 1.5; // Sprint!
+        
+        // Cheat: Flying mode speed boost (35% faster)
+        if(Game.cheats.flying) {
+            s *= 1.35;
+        } else {
+            // Venom debuff: slow player by 50% if not flying
+            if(this.buffs.venom > 0) {
+                s *= 0.5;
+            }
+        }
+        
+        // Water speed penalty - only apply if not flying
+        if(MapSys.get(this.x,this.y)===TERRAIN.WATER && !Game.cheats.flying) {
+            s*=0.5;
+        }
+        
+        if(Input.active){
+            const nx=this.x+Input.x*s*dt, ny=this.y+Input.y*s*dt;
+            
+            // Cheat: No Clip (can walk through walls)
+            if(Game.cheats.noClip) {
+                this.x=nx;
+                this.y=ny;
+            } else {
+                if(MapSys.get(nx,this.y)!==TERRAIN.WALL)this.x=nx;
+                if(MapSys.get(this.x,ny)!==TERRAIN.WALL)this.y=ny;
+            }
+            
+            // Coffin Collision
+            Game.ents.forEach(e => {
+                if(e.type === 'coffin') {
+                    if(Math.hypot(this.x-e.x, this.y-e.y) < 30) {
+                        this.x = oldX; this.y = oldY;
+                    }
+                }
+            });
+            
+            this.stepPhase += dt * 10;
+            // 根据奔跑状态调整脚步声频率
+            const stepInterval = Input.sprint ? 0.25 : 0.4; // 奔跑时更快(0.25s)，行走时正常(0.4s)
+            this.walkT += dt;
+            if(this.walkT > stepInterval) { 
+                AudioSys.playStep(); 
+                this.walkT = 0;
+            }
+        } else { this.stepPhase = 0; }
+        
+        // Black Donkey Hoof effect: Kill zombies on contact during buff
+        if(this.buffs.hoof > 0) {
+            Game.ents.forEach(e => {
+                if(e.type === 'zombie') {
+                    const dist = Math.hypot(this.x - e.x, this.y - e.y);
+                    if(dist < 40) { // Contact range
+                        e.dead = 1; // Kill the zombie
+                        Game.spawn(new Effect(e.x, e.y, 'burst')); // Explosion effect
+                        AudioSys.playAttack(); // Play attack sound
+                    }
+                }
+            });
+        }
+    }
+    hit(){
+        if(this.inv>0 || this.buffs.hoof>0 || this.buffs.jade>0 || Game.cheats.invincible)return; 
+        // Handle half HP damage - always lose half HP first
+        if(this.halfHp > 0) {
+            this.halfHp = 0;
+        } else if(this.hp > 0) {
+            this.hp--;
+            this.halfHp = 1; // Set to half HP instead of losing a full HP
+        }
+        this.inv=1.5; Game.shake=10; AudioSys.playHurt();
+        this.lastHurtTime = Date.now(); // 记录上次受伤时间
+        Game.updateHUD(); Game.msg(LANG[curLang].msgs.hurt,"#f00");
+        if(this.hp<=0)Game.over();
+    }
+    draw(ctx){
+        if(this.inv>0&&Date.now()%100<50)return;
+        if(this.buffs.hoof>0) { ctx.beginPath(); ctx.arc(0,0,25,0,6.28); ctx.fillStyle='rgba(161,136,127,0.3)'; ctx.fill(); }
+        if(this.buffs.jade>0) { ctx.beginPath(); ctx.arc(0,0,25,0,6.28); ctx.strokeStyle='#a5d6a7'; ctx.lineWidth=2; ctx.stroke(); }
+        if(this.buffs.venom>0) { ctx.beginPath(); ctx.arc(0,0,25,0,6.28); ctx.fillStyle='rgba(76,175,80,0.3)'; ctx.fill(); ctx.strokeStyle='#4caf50'; ctx.lineWidth=1; ctx.stroke(); }
+        if(this.buffs.herb>0) { ctx.beginPath(); ctx.arc(0,0,25,0,6.28); ctx.fillStyle='rgba(144,238,144,0.3)'; ctx.fill(); ctx.strokeStyle='#4caf50'; ctx.lineWidth=2; ctx.stroke(); }
+        ctx.rotate(Math.atan2(Input.y,Input.x));
+        const lOffset = Math.sin(this.stepPhase) * 6;
+        ctx.fillStyle='#3e2723'; ctx.fillRect(-8, -5 + lOffset, 6, 12); ctx.fillRect(2, -5 + Math.sin(this.stepPhase + Math.PI) * 6, 6, 12);
+        ctx.fillStyle='#d7ccc8'; ctx.fillRect(-8, 5 + lOffset, 6, 4); ctx.fillRect(2, 5 + Math.sin(this.stepPhase + Math.PI) * 6, 6, 4);
+        ctx.fillStyle='#5d4037'; ctx.fillRect(-10,-10,20,18); ctx.fillStyle='#8d6e63'; ctx.fillRect(-8,-8,16,10);
+        ctx.fillStyle='#1a1a1a'; ctx.beginPath(); ctx.arc(0,0,7,0,6.28); ctx.fill();
+        ctx.fillStyle='#ffd700'; ctx.beginPath(); ctx.arc(12, 5, 3, 0, 6.28); ctx.fill();
+        ctx.globalAlpha=0.2;ctx.beginPath();ctx.moveTo(0,0);ctx.arc(0,0,50,-0.5,0.5);ctx.fill();ctx.globalAlpha=1;
+    }
+}
+
+// --- Map ---
+const MapSys = {
+    w:60, h:60, t:[], 
+    gen: function(l){
+        this.t=new Uint8Array(this.w*this.h).fill(1);
+        const rms=[];
+        for(let i=0;i<10+l;i++){
+            const w=6+Math.floor(Math.random()*6), h=6+Math.floor(Math.random()*6);
+            const x=2+Math.floor(Math.random()*(this.w-w-4)), y=2+Math.floor(Math.random()*(this.h-h-4));
+            if(!rms.some(r=>x<r.x+r.w+1 && x+w+1>r.x && y<r.y+r.h+1 && y+h+1>r.y)){
+                rms.push({x,y,w,h});
+                for(let Y=y;Y<y+h;Y++)for(let X=x;X<x+w;X++) this.t[Y*this.w+X] = 0; 
+                if(rms.length>1){
+                    let p=rms[rms.length-2], cx1=p.x+p.w/2|0, cy1=p.y+p.h/2|0, cx2=x+w/2|0, cy2=y+h/2|0;
+                    while(cx1!=cx2){cx1+=cx1<cx2?1:-1;if(this.t[cy1*this.w+cx1]==1)this.t[cy1*this.w+cx1]=0;}
+                    while(cy1!=cy2){cy1+=cy1<cy2?1:-1;if(this.t[cy1*this.w+cx1]==1)this.t[cy1*this.w+cx1]=0;}
+                }
+            }
+        }
+        const last = rms[rms.length-1];
+        for(let Y=last.y; Y<last.y+last.h; Y++) for(let X=last.x; X<last.x+last.w; X++) this.t[Y*this.w+X] = 2;
+        return rms;
+    },
+    get: function(px,py){
+        const tx=px/CONFIG.TILE|0, ty=py/CONFIG.TILE|0;
+        if(tx<0||tx>=this.w||ty<0||ty>=this.h) return 1;
+        return this.t[ty*this.w+tx];
+    }
+};
+
+// --- Game Engine ---
+const Game = {
+    cvs:document.getElementById('gameCanvas'), ctx:document.getElementById('gameCanvas').getContext('2d'),
+    ents:[], texts:[], lvl:1, art:0, exit:0, pause:0, shake:0, running:0, artifactPos: null, items: [],
+    lastAutoCollectTime: null, // 用于自动吸附道具的音效冷却控制
+    savedBgmEnabled: true, // 用于保存背景音乐设置的临时变量
+    // Cheat System
+    cheats: {
+        invincible: false,
+        canKillEnemies: false,
+        regenerateHP: false,
+        autoCollectItems: false,
+        unlockAllLevels: false,
+        findArtifact: false,
+        noClip: false,
+        infiniteItems: false,
+        getAllItems: false,
+        invisibility: false,
+        flying: false,
+        lightingMode: false
+    },
+    regenTimer: 0,
+    
+    toggleLang: function() {
+        curLang = curLang === 'CN' ? 'EN' : 'CN';
+        this.updateUI();
+    },
+    
+    toggleGameManual: function() {
+        const manualOverlay = document.getElementById('game-manual');
+        manualOverlay.classList.toggle('active');
+    },
+    
+    // 切换音频菜单显示
+    toggleAudioMenu: function() {
+        const audioMenu = document.getElementById('audio-menu');
+        if (audioMenu) {
+            // 直接切换active类来显示/隐藏菜单
+            audioMenu.classList.toggle('active');
+        } else {
+            console.error('audio-menu element not found');
+        }
+    },
+    
+    // 更新音频设置
+    updateAudioSettings: function() {
+        const bgmToggle = document.getElementById('bgm-toggle');
+        const sfxToggle = document.getElementById('sfx-toggle');
+        
+        // 更新背景音乐开关
+        if (AudioSys.bgmEnabled !== bgmToggle.checked) {
+            AudioSys.toggleBgm();
+        }
+        
+        // 更新音效开关
+        if (AudioSys.soundEffectsEnabled !== sfxToggle.checked) {
+            AudioSys.toggleSoundEffects();
+        }
+    },
+    
+    // 更新背景音乐音量
+    updateBgmVolume: function(value) {
+        const volume = value / 100;
+        AudioSys.setBgmVolume(volume);
+        document.getElementById('bgm-volume-value').textContent = value + '%';
+        // Update the full volume label with current language
+        if (document.getElementById('bgm-volume-label')) {
+            const txt = LANG[curLang];
+            document.getElementById('bgm-volume-label').innerText = `${txt.audioMenu.bgmVolume}: ${value}%`;
+        }
+    },
+    
+    // 更新音效音量
+    updateSfxVolume: function(value) {
+        const volume = value / 100;
+        AudioSys.setSoundEffectsVolume(volume);
+        document.getElementById('sfx-volume-value').textContent = value + '%';
+        // Update the full volume label with current language
+        if (document.getElementById('sfx-volume-label')) {
+            const txt = LANG[curLang];
+            document.getElementById('sfx-volume-label').innerText = `${txt.audioMenu.sfxVolume}: ${value}%`;
+        }
+    },
+    
+    updateUI: function() {
+        const txt = LANG[curLang];
+        document.getElementById('game-title').innerText = txt.title;
+        document.getElementById('game-ver').innerText = txt.ver;
+        document.getElementById('intro-p1').innerHTML = txt.p1;
+        document.getElementById('start-btn-text').innerText = txt.startBtn;
+        document.getElementById('manual-btn').innerText = txt.manualBtn;
+        document.getElementById('cheat-btn').innerText = txt.cheatBtn;
+        document.getElementById('audio-btn').innerText = txt.audioBtn;
+        document.getElementById('art-label').innerText = txt.artLabel;
+        document.getElementById('end-title').innerText = txt.endTitle;
+        document.getElementById('end-desc').innerText = txt.endDesc;
+        document.getElementById('end-btn').innerText = txt.endBtn;
+        document.getElementById('win-title').innerText = txt.winTitle;
+        document.getElementById('win-desc').innerText = txt.winDesc;
+        document.getElementById('win-btn').innerText = txt.winBtn;
+        
+        const exitTxt = LANG[curLang].exitModal;
+        document.getElementById('exit-title').innerText = exitTxt.t;
+        
+        // Update game manual
+        if (document.getElementById('manual-title')) {
+            document.getElementById('manual-title').innerText = txt.manual.title;
+        }
+        if (document.getElementById('manual-close-btn')) {
+            document.getElementById('manual-close-btn').innerText = txt.manual.closeBtn;
+        }
+        if (document.getElementById('manual-items-title')) {
+            document.getElementById('manual-items-title').innerText = txt.manual.itemsTitle;
+        }
+        if (document.getElementById('manual-zombies-title')) {
+            document.getElementById('manual-zombies-title').innerText = txt.manual.zombiesTitle;
+        }
+        if (document.getElementById('manual-cheats-title')) {
+            document.getElementById('manual-cheats-title').innerText = txt.manual.cheatsTitle;
+        }
+        
+        // Update game manual items
+        if (txt.manual.items) {
+            const items = txt.manual.items;
+            Object.keys(items).forEach(itemKey => {
+                const item = items[itemKey];
+                const nameEl = document.getElementById(`item-${itemKey}-name`);
+                const descEl = document.getElementById(`item-${itemKey}-desc`);
+                if (nameEl) nameEl.innerText = item.name;
+                if (descEl) descEl.innerText = item.desc;
+            });
+        }
+        
+        // Update game manual zombies
+        if (txt.manual.zombies) {
+            const zombies = txt.manual.zombies;
+            Object.keys(zombies).forEach(zombieKey => {
+                const zombie = zombies[zombieKey];
+                const nameEl = document.getElementById(`zombie-${zombieKey}-name`);
+                const descEl = document.getElementById(`zombie-${zombieKey}-desc`);
+                if (nameEl) nameEl.innerText = zombie.name;
+                if (descEl) descEl.innerText = zombie.desc;
+            });
+        }
+        
+        // Update game manual cheats
+        if (txt.manual.cheats) {
+            const cheats = txt.manual.cheats;
+            Object.keys(cheats).forEach(cheatKey => {
+                const cheat = cheats[cheatKey];
+                // Convert camelCase to kebab-case for ID
+                const kebabCaseKey = cheatKey.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase();
+                const nameEl = document.getElementById(`cheat-${kebabCaseKey}-name`);
+                const descEl = document.getElementById(`cheat-${kebabCaseKey}-desc`);
+                if (nameEl) nameEl.innerText = cheat.name;
+                if (descEl) descEl.innerText = cheat.desc;
+            });
+        }
+        
+        // Update cheat menu
+        if (document.getElementById('cheat-title')) {
+            document.getElementById('cheat-title').innerText = txt.cheats.title;
+        }
+        if (document.getElementById('cheat-save-btn')) {
+            document.getElementById('cheat-save-btn').innerText = txt.cheats.saveBtn;
+        }
+        if (document.getElementById('cheat-close-btn')) {
+            document.getElementById('cheat-close-btn').innerText = txt.cheats.closeBtn;
+        }
+        
+        // Update cheat menu options
+        for (let i = 1; i <= 12; i++) {
+            const label = document.getElementById(`cheat-label-${i}`);
+            if (label && txt.cheats.options[i-1]) {
+                label.innerText = txt.cheats.options[i-1];
+            }
+        }
+        
+        // Update level select buttons
+        this.initLevelSelect();
+        
+        // Update audio menu
+        if (document.getElementById('audio-menu-title')) {
+            document.getElementById('audio-menu-title').innerText = txt.audioMenu.title;
+        }
+        if (document.getElementById('bgm-label')) {
+            document.getElementById('bgm-label').innerText = txt.audioMenu.bgm;
+        }
+        if (document.getElementById('sfx-label')) {
+            document.getElementById('sfx-label').innerText = txt.audioMenu.sfx;
+        }
+        if (document.getElementById('bgm-volume-label')) {
+            const bgmValue = document.getElementById('bgm-volume-value').innerText;
+            document.getElementById('bgm-volume-label').innerText = `${txt.audioMenu.bgmVolume}: ${bgmValue}`;
+        }
+        if (document.getElementById('sfx-volume-label')) {
+            const sfxValue = document.getElementById('sfx-volume-value').innerText;
+            document.getElementById('sfx-volume-label').innerText = `${txt.audioMenu.sfxVolume}: ${sfxValue}`;
+        }
+        if (document.getElementById('audio-close-btn')) {
+            document.getElementById('audio-close-btn').innerText = txt.audioMenu.closeBtn;
+        }
+    },
+    
+    initLevelSelect: function() {
+        const saveData = this.loadSave();
+        const highestLevel = this.cheats.unlockAllLevels ? 18 : saveData.highestLevel;
+        const levelSelect = document.getElementById('level-select');
+        levelSelect.innerHTML = '';
+        
+        for (let i = 1; i <= 18; i++) {
+            const btn = document.createElement('button');
+            btn.className = `level-btn ${i <= highestLevel ? '' : 'locked'} ${i === 1 ? 'active' : ''}`;
+            btn.innerText = i;
+            if (i <= highestLevel) {
+                btn.onclick = (e) => {
+                    // Remove active class from all buttons
+                    document.querySelectorAll('.level-btn').forEach(b => b.classList.remove('active'));
+                    // Add active class to clicked button
+                    e.target.classList.add('active');
+                    this.selectedLevel = i;
+                };
+            }
+            levelSelect.appendChild(btn);
+        }
+        
+        // Set default selected level
+        this.selectedLevel = 1;
+    },
+    
+    // Cheat: Get all items in current level
+    getAllItems: function() {
+        // Give all possible items to player
+        ['item_wine', 'item_hoof', 'item_jade', 'item_candle', 'item_compass', 'item_herb', 'item_scroll'].forEach(code => {
+            this.getItem(code);
+        });
+        this.msg(LANG[curLang].msgs.getAllItems || '已获得所有道具', '#ffd700');
+    },
+
+    init: function(){
+        // Start from selected level or default to 1
+        const level = this.selectedLevel || 1;
+        this.startFromLevel(level);
+    },
+    
+    // Save/Load System
+    loadSave: function() {
+        const saveData = localStorage.getItem('TombRaiderSave');
+        return saveData ? JSON.parse(saveData) : { highestLevel: 1 };
+    },
+    saveProgress: function(level) {
+        const saveData = this.loadSave();
+        if (level > saveData.highestLevel) {
+            saveData.highestLevel = level;
+            localStorage.setItem('TombRaiderSave', JSON.stringify(saveData));
+        }
+    },
+    startFromLevel: function(level) {
+        this.resize(); window.onresize=()=>this.resize();
+        document.getElementById('start-screen').style.display='none';
+        AudioSys.init();
+        this.lvl = level; this.art = level - 1; this.saved = null; this.items = [];
+        document.getElementById('game-over-modal').classList.remove('active');
+        document.getElementById('victory-modal').classList.remove('active');
+        this.running = 1;
+        this.load(level); this.loop();
+    },
+    restart: function() {
+        this.lvl = 1; this.art = 0; this.saved = null; this.items = [];
+        document.getElementById('game-over-modal').classList.remove('active');
+        document.getElementById('victory-modal').classList.remove('active');
+        this.running = 1;
+        this.load(1); this.loop();
+    },
+    
+    // Return to start screen
+    returnToStart: function() {
+        this.running = 0;
+        // Show start screen
+        document.getElementById('start-screen').style.display = 'flex';
+        document.getElementById('start-screen').classList.add('active');
+        // Hide all other modals
+        document.getElementById('game-over-modal').classList.remove('active');
+        document.getElementById('victory-modal').classList.remove('active');
+        document.getElementById('exit-modal').classList.remove('active');
+        document.getElementById('cheat-modal').classList.remove('active');
+        // Re-initialize level select
+        this.initLevelSelect();
+    },
+    
+    // Cheat Menu Functions
+    toggleCheatMenu: function() {
+        const cheatModal = document.getElementById('cheat-modal');
+        cheatModal.classList.toggle('active');
+    },
+    
+    closeCheatMenu: function() {
+        const cheatModal = document.getElementById('cheat-modal');
+        cheatModal.classList.remove('active');
+    },
+    
+    saveCheats: function() {
+        // Store the old unlock all levels state
+        const oldUnlockAll = this.cheats.unlockAllLevels;
+        
+        // Update all cheat settings
+        this.cheats.invincible = document.getElementById('cheat-invincible').checked;
+        this.cheats.canKillEnemies = document.getElementById('cheat-kill-enemies').checked;
+        this.cheats.regenerateHP = document.getElementById('cheat-regen-hp').checked;
+        this.cheats.autoCollectItems = document.getElementById('cheat-auto-collect').checked;
+        this.cheats.unlockAllLevels = document.getElementById('cheat-unlock-all').checked;
+        this.cheats.findArtifact = document.getElementById('cheat-find-artifact').checked;
+        this.cheats.noClip = document.getElementById('cheat-no-clip').checked;
+        this.cheats.infiniteItems = document.getElementById('cheat-infinite-items').checked;
+        this.cheats.getAllItems = document.getElementById('cheat-get-all-items').checked;
+        this.cheats.invisibility = document.getElementById('cheat-invisibility').checked;
+        this.cheats.flying = document.getElementById('cheat-flying').checked;
+        this.cheats.lightingMode = document.getElementById('cheat-lighting-mode').checked;
+        
+
+        
+        // Apply cheats that need immediate action
+        if (this.cheats.getAllItems && this.running) {
+            this.getAllItems();
+        }
+        
+        // Update level select if unlock all levels setting changed
+        if (this.cheats.unlockAllLevels !== oldUnlockAll) {
+            this.initLevelSelect();
+        }
+        
+        // Close the cheat menu after saving
+        this.closeCheatMenu();
+        
+        // Show a message confirming cheats have been saved
+        this.msg('作弊设置已保存', '#ffd700');
+    },
+    
+    resize: function(){this.cvs.width=window.innerWidth;this.cvs.height=window.innerHeight;},
+    
+    closeModal: function() {
+        document.getElementById('item-modal').classList.remove('active');
+        this.pause = false;
+        if(this.pendingEffect) { this.pendingEffect(); this.pendingEffect = null; }
+    },
+    
+    showExitModal: function() {
+        document.getElementById('exit-modal').classList.add('active');
+        this.pause = true;
+    },
+    cancelExit: function() {
+        document.getElementById('exit-modal').classList.remove('active');
+        this.pause = false;
+        this.p.y -= 60; 
+    },
+    confirmNextLevel: function() {
+        document.getElementById('exit-modal').classList.remove('active');
+        this.pause = false;
+        // Save progress when entering next level
+        this.saveProgress(this.lvl + 1);
+        if(this.lvl>=18){ this.victory(); }
+        else {
+            this.saved={hp:this.p.hp}; 
+            this.load(this.lvl+1);
+        }
+    },
+    
+    addText: function(x, y, text, color) {
+        this.texts.push(new FloatText(x, y, text, color));
+    },
+    
+    addItemIcon: function(icon) {
+        const bar = document.getElementById('item-bar');
+        
+        // Check if the same icon already exists
+        const existingIcons = bar.querySelectorAll('.item-slot span');
+        for (let i = 0; i < existingIcons.length; i++) {
+            if (existingIcons[i].textContent === icon) {
+                return; // Icon already exists, don't add another
+            }
+        }
+        
+        // Create and add new icon if it doesn't exist
+        const el = document.createElement('div');
+        el.className = 'item-slot';
+        el.innerHTML = `<span>${icon}</span><div class="item-timer">15</div>`;
+        bar.appendChild(el);
+        
+        // Store icon-buff mapping for timer updates
+        const iconToBuff = {
+            '🐴': 'hoof',
+            '🪔': 'candle',
+            '🧭': 'compass',
+            '🥋': 'jade',
+            '🌿': 'herb'
+            // 闪现符不存储为buff，因为它是立即效果
+        };
+        
+        const buffType = iconToBuff[icon];
+        
+        // Only update timer if it's a known buff icon and infinite items cheat is not active
+        if (buffType && !this.cheats.infiniteItems) {
+            // Use a function to update the timer
+            const updateTimer = () => {
+                if (!el.parentNode) return; // Element has been removed
+                
+                const buffValue = this.p.buffs[buffType];
+                const timerElement = el.querySelector('.item-timer');
+                
+                if (buffValue > 0) {
+                    // Show the actual buff value rounded up
+                    timerElement.textContent = Math.ceil(buffValue);
+                    // Continue updating next frame
+                    requestAnimationFrame(updateTimer);
+                } else {
+                    // Buff expired, remove the item
+                    el.remove();
+                }
+            };
+            
+            // Start the timer updates
+            updateTimer();
+        }
+    },
+
+    load: function(l){
+        this.lvl=l; this.ents=[]; this.texts=[]; this.exit=0; this.artifactPos = null;
+        document.getElementById('item-bar').innerHTML = ''; 
+        
+        const rms=MapSys.gen(l), s=rms[0], e=rms[rms.length-1];
+        this.p=new Player((s.x+s.w/2)*CONFIG.TILE, (s.y+s.h/2)*CONFIG.TILE);
+        if(this.saved) { this.p.hp=this.saved.hp; }
+        
+        // Apply getAllItems cheat when level loads
+        if(this.cheats.getAllItems && this.running) {
+            this.getAllItems();
+        }
+        this.ents.push(this.p);
+        
+        const corners=[];
+        rms.forEach(r => {
+             corners.push({x:r.x*CONFIG.TILE+25, y:r.y*CONFIG.TILE+25});
+             corners.push({x:(r.x+r.w)*CONFIG.TILE-25, y:(r.y+r.h)*CONFIG.TILE-25});
+        });
+        
+        // 平衡各道具刷新比例，所有道具数量均等
+        ['item_hoof', 'item_wine', 'item_jade', 'item_candle', 'item_compass', 'item_herb', 'item_scroll'].forEach(code => {
+             if(corners.length>0) {
+                 const ri = Math.floor(Math.random()*corners.length);
+                 this.ents.push(new GroundItem(corners[ri].x, corners[ri].y, code));
+                 corners.splice(ri,1);
+             }
+        });
+        
+        const spots=[];
+        for(let i=1;i<rms.length-1;i++) spots.push({x:(rms[i].x+rms[i].w/2)*CONFIG.TILE, y:(rms[i].y+rms[i].h/2)*CONFIG.TILE});
+        
+        if(spots.length>0) {
+            const ai = Math.floor(Math.random()*spots.length);
+            this.ents.push(new Coffin(spots[ai].x, spots[ai].y, 'artifact'));
+            this.artifactPos = {x: spots[ai].x, y: spots[ai].y};
+            spots.splice(ai,1);
+        }
+        
+        spots.forEach(p => {
+             const c = Math.random()<0.5?'empty':'zombie';
+             this.ents.push(new Coffin(p.x, p.y, c));
+        });
+        
+        const trapCount = Math.floor(1 + Math.pow(l, 0.9)); // Further reduced trap count growth rate for later levels 
+        let trapsPlaced = 0;
+        const lData = LEVELS_DATA[Math.min(l-1, 17)];
+        while(trapsPlaced < trapCount) {
+             const r=rms[Math.floor(Math.random()*rms.length)];
+             const tx = (r.x + 1 + Math.floor(Math.random()*(r.w-2))) * CONFIG.TILE;
+             const ty = r.y * CONFIG.TILE; 
+             let tType = lData.type;
+             if(tType === 'MIX') tType = Object.keys(PROJ_TYPES)[Math.floor(Math.random()*4)];
+             this.ents.push(new Trap(tx, ty, l-1));
+             trapsPlaced++;
+        }
+        
+        this.exitRoom = e;
+        this.exitPos = {x:(e.x+e.w/2)*CONFIG.TILE, y:e.y*CONFIG.TILE};
+        
+        // Increase enemy count based on level (reduced growth rate)
+        const enemyCount = Math.round(3 + l * 1.8); // Reduced enemy count growth
+        for(let i=0;i<enemyCount;i++){
+            const r=rms[Math.floor(Math.random()*rms.length)];
+            // Increase special zombie chance for higher levels (with limits)
+            // Adjusted probabilities based on user request
+            const sprinterChance = Math.min(0.15, 0.05 + l * 0.007); // Red zombie chance remains 15% max
+            const greenChance = Math.min(0.30, 0.10 + l * 0.012); // Green zombie chance remains 30% max
+            const shieldChance = Math.min(0.15, 0.05 + l * 0.007); // Increased yellow shield zombie chance to 15% max
+            const ghostChance = Math.min(0.15, 0.05 + l * 0.007); // Increased purple ghost zombie chance to 15% max
+            
+            let zType = 0; // Default: Normal zombie (blue)
+            const rand = Math.random();
+            
+            if (rand < sprinterChance) {
+                zType = 1; // Sprinter (red)
+            } else if (rand < sprinterChance + greenChance) {
+                zType = 2; // Green toxic zombie
+            } else if (rand < sprinterChance + greenChance + shieldChance) {
+                zType = 3; // Shield zombie (yellow)
+            } else if (rand < sprinterChance + greenChance + shieldChance + ghostChance) {
+                zType = 4; // Ghost zombie (purple)
+            }
+            // Otherwise, zType remains 0 (normal zombie)
+            
+            this.ents.push(new Zombie((r.x+2)*CONFIG.TILE, (r.y+2)*CONFIG.TILE, zType));
+        }
+        this.updateHUD(); 
+        
+        const lName = LANG[curLang].levelNames[Math.min(l-1,17)];
+        const splash = document.getElementById('level-title-text');
+        const levelStr = LANG[curLang].level.replace('%s', l).split('|')[0].trim(); 
+        splash.innerText = `${levelStr} | ${lName}`;
+        document.getElementById('level-title-box').classList.remove('show-level-title');
+        void document.getElementById('level-title-box').offsetWidth;
+        document.getElementById('level-title-box').classList.add('show-level-title');
+    },
+    
+    showModal: function(t,i,d,c) {
+        // No modal logic for special items as requested in v40.0
+    },
+    
+    getArtifact: function() {
+        AudioSys.playItem(true);
+        const a = ARTIFACTS[this.lvl-1];
+        const name = curLang === 'CN' ? a.n : a.en;
+        
+        this.msg(`${LANG[curLang].modalBtn}: ${name}`, '#ffd700');
+        
+        this.art++; this.exit=1; 
+        this.msg(LANG[curLang].msgs.hole, "#0f0"); 
+        this.updateHUD();
+        
+        const r = this.exitRoom;
+        for(let y=r.y; y<r.y+r.h; y++){
+            for(let x=r.x; x<r.x+r.w; x++){
+                 if(MapSys.get(x*CONFIG.TILE, y*CONFIG.TILE) === TERRAIN.FLOOR) {
+                     MapSys.t[y*MapSys.w+x] = 2;
+                 }
+            }
+        }
+    },
+    getItem: function(c, isShortSound = false) {
+        // 自动吸附时不播放任何音效
+        if(!isShortSound) {
+            AudioSys.playItem(true); // 正常拾取时播放长音效
+            AudioSys.playUse();
+        }
+        const key = c.replace('item_','');
+        const item = LANG[curLang].items[key];
+        const colors = {candle:'#ff8a80', wine:'#fff', hoof:'#a1887f', jade:'#a5d6a7', compass:'#ffd700', herb:'#4caf50', scroll:'#9c27b0'};
+        const col = colors[key];
+        
+        if(c==='item_candle'){ this.p.sight+=150; this.p.buffs.candle=15; this.msg(LANG[curLang].msgs.candle, col); this.addItemIcon('🪔'); }
+        if(c==='item_compass'){ this.p.buffs.compass=15; this.msg(LANG[curLang].msgs.compass, col); this.addItemIcon('🧭'); }
+        if(c==='item_wine'){ this.p.hp=Math.min(5,this.p.hp+1); this.msg(LANG[curLang].msgs.heal, col); this.updateHUD(); }
+        if(c==='item_hoof'){ this.p.buffs.hoof=15; this.msg(LANG[curLang].msgs.repel, col); this.addItemIcon('🐴'); }
+        if(c==='item_jade'){ this.p.buffs.jade=15; this.msg(LANG[curLang].msgs.immune, col); this.addItemIcon('🥋'); }
+        if(c==='item_herb'){ 
+            this.p.buffs.herb=15; // 止血草buff持续15秒
+            this.p.herbHealTimer=0; // 重置治疗计时器
+            this.p.herbHealAmount=0; // 重置已治疗量
+            this.p.buffs.venom=0; // 立即移除中毒效果
+            this.msg(LANG[curLang].msgs.herb || '止血解毒!', col); 
+            this.addItemIcon('🌿'); 
+        }
+        if(c==='item_scroll'){ 
+            // 闪现到随机安全位置
+            this.teleportPlayer();
+            this.msg(LANG[curLang].msgs.scroll || '瞬间移动!', col); 
+            
+            // 闪现符是立即效果，添加图标但不显示计时器
+            const bar = document.getElementById('item-bar');
+            const existingIcons = bar.querySelectorAll('.item-slot span');
+            let iconExists = false;
+            for (let i = 0; i < existingIcons.length; i++) {
+                if (existingIcons[i].textContent === '📜') {
+                    iconExists = true;
+                    break;
+                }
+            }
+            
+            if (!iconExists) {
+                const el = document.createElement('div');
+                el.className = 'item-slot';
+                el.innerHTML = `<span>📜</span>`; // 不添加计时器
+                bar.appendChild(el);
+                
+                // 2秒后自动移除闪现符图标
+                setTimeout(() => {
+                    if (el.parentNode) {
+                        el.remove();
+                    }
+                }, 2000);
+            }
+        }
+    },
+    
+    // 闪现符传送功能
+    teleportPlayer: function() {
+        const safePositions = [];
+        
+        // 遍历地图寻找安全位置（地板且不在陷阱上）
+        for (let y = 0; y < MapSys.h; y++) {
+            for (let x = 0; x < MapSys.w; x++) {
+                const tile = MapSys.t[y * MapSys.w + x];
+                if (tile === TERRAIN.FLOOR) {
+                    // 检查是否在陷阱上
+                    const isTrap = this.ents.some(e => 
+                        e.type === 'trap' && 
+                        Math.abs(e.x - x * CONFIG.TILE) < CONFIG.TILE && 
+                        Math.abs(e.y - y * CONFIG.TILE) < CONFIG.TILE
+                    );
+                    
+                    if (!isTrap) {
+                        safePositions.push({x: x * CONFIG.TILE + CONFIG.TILE/2, y: y * CONFIG.TILE + CONFIG.TILE/2});
+                    }
+                }
+            }
+        }
+        
+        // 如果有安全位置，随机选择一个传送
+        if (safePositions.length > 0) {
+            const randomPos = safePositions[Math.floor(Math.random() * safePositions.length)];
+            this.p.x = randomPos.x;
+            this.p.y = randomPos.y;
+        }
+    },
+    
+    spawn: function(e){this.ents.push(e);},
+    msg: function(t,c){const b=document.getElementById('msg-box');b.innerHTML=t;b.style.color=c;b.classList.add('msg-show');setTimeout(()=>b.classList.remove('msg-show'),2000);},
+    updateHUD: function(){
+        // Show half HP with CSS styling
+        const hpBar = document.getElementById('hp-bar');
+        hpBar.innerHTML = '';
+        hpBar.style.display = 'flex';
+        hpBar.style.alignItems = 'center';
+        
+        // Create full HP hearts
+        for (let i = 0; i < this.p.hp; i++) {
+            const fullHeart = document.createElement('span');
+            fullHeart.className = 'hp-heart';
+            fullHeart.textContent = '❤';
+            hpBar.appendChild(fullHeart);
+        }
+        
+        // Create half HP heart if needed
+        if (this.p.halfHp > 0) {
+            const halfHeart = document.createElement('span');
+            halfHeart.className = 'hp-heart half-heart';
+            halfHeart.textContent = '❤';
+            hpBar.appendChild(halfHeart);
+        }
+        
+        const lName = LANG[curLang].levelNames[Math.min(this.lvl-1,17)];
+        const levelBase = LANG[curLang].level.split('|')[0].replace('%s', this.lvl).trim();
+        document.getElementById('level-num').innerText = `${levelBase} | ${lName}`;
+        
+        document.getElementById('artifact-bar').innerText = `${LANG[curLang].artLabel}: ${this.lvl}/18`;
+    },
+    over: function(){
+        this.running=0;
+        document.getElementById('game-over-modal').classList.add('active');
+    },
+    victory: function(){
+        this.running=0;
+        document.getElementById('victory-modal').classList.add('active');
+    },
+    
+    loop: function(){
+        if(!this.running) return;
+        requestAnimationFrame(()=>this.loop());
+        if(this.pause) return;
+        if(this.shake>0)this.shake*=.9;
+        
+        const bb = document.getElementById('buff-bar'); bb.innerHTML='';
+        if(this.p.buffs.hoof>0) bb.innerHTML+=`<div class="buff buff-hoof">🐴 ${Math.ceil(this.p.buffs.hoof)}s</div>`;
+        if(this.p.buffs.jade>0) bb.innerHTML+=`<div class="buff buff-jade">🥋 ${Math.ceil(this.p.buffs.jade)}s</div>`;
+        if(this.p.buffs.autoHeal>0) bb.innerHTML+=`<div class="buff buff-autoheal">💚 ${Math.ceil(this.p.buffs.autoHeal)}s</div>`;
+        if(this.p.buffs.compass>0) bb.innerHTML+=`<div class="buff buff-compass">🧭 ${Math.ceil(this.p.buffs.compass)}s</div>`;
+        if(this.p.buffs.herb>0) bb.innerHTML+=`<div class="buff buff-herb">🌿 ${Math.ceil(this.p.buffs.herb)}s</div>`;
+        
+        const dt=0.016; 
+        this.ents = this.ents.filter(e=>!e.dead);
+        this.ents.sort((a,b)=>a.y-b.y);
+        
+        // Cheat: Regenerate HP every 5 seconds
+        if(this.cheats.regenerateHP) {
+            this.regenTimer += dt;
+            if(this.regenTimer >= 5) {
+                if(this.p.hp < 5) {
+                    this.p.hp++;
+                    this.updateHUD();
+                    this.msg(LANG[curLang].msgs.heal, "#0f0");
+                }
+                this.regenTimer = 0;
+            }
+        }
+        
+        // New Feature: Auto-heal when HP <= 3 (considering half HP)
+        const totalHp = this.p.hp + this.p.halfHp;
+        if(totalHp <= 3 && this.p.autoHealCooldown <= 0) {
+            if(this.p.buffs.autoHeal <= 0) {
+                // Start auto-heal buff
+                this.p.buffs.autoHeal = 3; // Lasts 3 seconds
+                this.p.autoHealTimer = 0;
+            }
+        }
+        
+        // Heal half HP every second while buff is active
+        if(this.p.buffs.autoHeal > 0) {
+            this.p.autoHealTimer += dt;
+            if(this.p.autoHealTimer >= 1) {
+                if(this.p.halfHp === 0 && this.p.hp < 5) {
+                    this.p.halfHp = 1;
+                    this.updateHUD();
+                    this.msg(LANG[curLang].msgs.heal, "#0f0");
+                } else if(this.p.halfHp === 1 && this.p.hp < 5) {
+                    this.p.halfHp = 0;
+                    this.p.hp++;
+                    this.updateHUD();
+                    this.msg(LANG[curLang].msgs.heal, "#0f0");
+                }
+                this.p.autoHealTimer = 0;
+            }
+        }
+        
+        // 止血草效果：每2秒回复0.5点血，最高回复2点，移除中毒效果
+        if(this.p.buffs.herb > 0) {
+            // 移除中毒效果
+            this.p.buffs.venom = 0;
+            
+            // 每2秒回复0.5点血
+            this.p.herbHealTimer += dt;
+            if(this.p.herbHealTimer >= 2 && this.p.herbHealAmount < 2) {
+                if(this.p.halfHp === 0 && this.p.hp < 5) {
+                    this.p.halfHp = 1;
+                    this.updateHUD();
+                    this.msg(LANG[curLang].msgs.herbHeal || '生命恢复', "#4caf50");
+                    this.p.herbHealAmount += 0.5;
+                } else if(this.p.halfHp === 1 && this.p.hp < 5) {
+                    this.p.halfHp = 0;
+                    this.p.hp++;
+                    this.updateHUD();
+                    this.msg(LANG[curLang].msgs.herbHeal || '生命恢复', "#4caf50");
+                    this.p.herbHealAmount += 0.5;
+                }
+                this.p.herbHealTimer = 0;
+            }
+        } else if(this.p.buffs.herb <= 0) {
+            // 重置止血草治疗计时器和已治疗量
+            this.p.herbHealTimer = 0;
+            this.p.herbHealAmount = 0;
+        }
+        
+        // Set cooldown after auto-heal ends
+        if(this.p.buffs.autoHeal <= 0 && this.p.autoHealCooldown <= 0) {
+            // Always set cooldown after buff ends, regardless of current HP
+            this.p.autoHealCooldown = 10; // 10 second cooldown
+        }
+        
+        this.ents.forEach(e=>{
+            if(e.update) e.type==='zombie'||e.type==='trap'||e.type==='proj'||e.type==='ground_item'||e.type==='effect'?e.update(dt,this.p):e.update(dt);
+            if(e.type==='coffin') e.interact(dt, this.p);
+            
+            // Cheat: Can kill enemies when close
+            if(this.cheats.canKillEnemies && e.type === 'zombie') {
+                const dx = this.p.x - e.x;
+                const dy = this.p.y - e.y;
+                const dist = Math.hypot(dx, dy);
+                if(dist < 50) {
+                    e.dead = 1;
+                    this.spawn(new Effect(e.x, e.y, 'burst'));
+                    AudioSys.playAttack();
+                }
+            }
+            
+            // Cheat: Auto collect items when close
+            if(this.cheats.autoCollectItems && e.type === 'ground_item') {
+                const dx = this.p.x - e.x;
+                const dy = this.p.y - e.y;
+                const dist = Math.hypot(dx, dy);
+                if(dist < 200) {
+                    // 添加音效冷却机制，避免同时吸附多个道具时音效叠加
+                    const now = Date.now();
+                    if(!this.lastAutoCollectTime || now - this.lastAutoCollectTime > 100) {
+                            // 冷却时间外，正常获得道具并播放短音效
+                            this.getItem(e.code, true);
+                            this.lastAutoCollectTime = now;
+                    } else {
+                        // 快速连续吸附时只获得道具不播放音效
+                        const key = e.code.replace('item_','');
+                        const item = LANG[curLang].items[key];
+                        const colors = {candle:'#ff8a80', wine:'#fff', hoof:'#a1887f', jade:'#a5d6a7', compass:'#ffd700', herb:'#4caf50', scroll:'#9c27b0'};
+                        const col = colors[key];
+                        
+                        // 直接获得道具效果，不播放音效
+                        if(e.code==='item_candle'){ this.p.sight+=150; this.p.buffs.candle=15; this.msg(LANG[curLang].msgs.candle, col); this.addItemIcon('🪔'); }
+                        if(e.code==='item_compass'){ this.p.buffs.compass=15; this.msg(LANG[curLang].msgs.compass, col); this.addItemIcon('🧭'); }
+                        if(e.code==='item_wine'){ this.p.hp=Math.min(5,this.p.hp+1); this.msg(LANG[curLang].msgs.heal, col); this.updateHUD(); }
+                        if(e.code==='item_hoof'){ this.p.buffs.hoof=15; this.msg(LANG[curLang].msgs.repel, col); this.addItemIcon('🐴'); }
+                        if(e.code==='item_jade'){ this.p.buffs.jade=15; this.msg(LANG[curLang].msgs.immune, col); this.addItemIcon('🥋'); }
+                        if(e.code==='item_herb'){ 
+                            this.p.buffs.herb=15; 
+                            this.p.herbHealTimer=0; 
+                            this.p.herbHealAmount=0; 
+                            this.p.buffs.venom=0; 
+                            this.msg(LANG[curLang].msgs.herb || '止血解毒!', col); 
+                            this.addItemIcon('🌿'); 
+                        }
+                        if(e.code==='item_scroll'){ 
+                            this.teleportPlayer();
+                            this.msg(LANG[curLang].msgs.scroll || '瞬间移动!', col); 
+                            
+                            const bar = document.getElementById('item-bar');
+                            const existingIcons = bar.querySelectorAll('.item-slot span');
+                            let iconExists = false;
+                            for (let i = 0; i < existingIcons.length; i++) {
+                                if (existingIcons[i].textContent === '📜') {
+                                    iconExists = true;
+                                    break;
+                                }
+                            }
+                            if (!iconExists) {
+                                const slot = document.createElement('div');
+                                slot.className = 'item-slot';
+                                slot.innerHTML = '<span>📜</span>';
+                                bar.appendChild(slot);
+                            }
+                        }
+                    }
+                    // 触发道具刷新机制，设置刷新状态
+                    e.isRefreshing = true;
+                    e.refreshTimer = 0;
+                    // 15秒后道具会在原位置刷新
+                }
+            }
+        });
+        
+        this.texts = this.texts.filter(t=>t.life>0);
+        this.texts.forEach(t=>t.update());
+        
+        if(this.exit && Math.hypot(this.exitPos.x-this.p.x, this.exitPos.y-this.p.y)<30){
+            this.showExitModal();
+        }
+        this.render();
+    },
+    
+    render: function(){
+        const w=this.cvs.width, h=this.cvs.height, ctx=this.ctx;
+        let cx=this.p.x-w/2 + (Math.random()-.5)*this.shake, cy=this.p.y-h/2 + (Math.random()-.5)*this.shake;
+        
+        ctx.fillStyle='#000'; ctx.fillRect(0,0,w,h);
+        ctx.save(); ctx.translate(-cx,-cy);
+        
+        const cs=Math.floor(cx/CONFIG.TILE), ce=cs+w/CONFIG.TILE+2;
+        const rs=Math.floor(cy/CONFIG.TILE), re=rs+h/CONFIG.TILE+2;
+        const wallCol = WALL_COLORS[Math.min(this.lvl-1,17)];
+        const now = Date.now();
+        
+        for(let y=rs;y<re;y++)for(let x=cs;x<ce;x++){
+            if(x>=0&&x<MapSys.w&&y>=0&&y<MapSys.h){
+                const t = MapSys.t[y*MapSys.w+x];
+                const px=x*CONFIG.TILE, py=y*CONFIG.TILE;
+                
+                if(t==0){ 
+                    ctx.fillStyle='#2d241e'; ctx.fillRect(px,py,50,50);
+                    ctx.fillStyle='rgba(0,0,0,0.1)'; if((x+y)%5===0) ctx.fillRect(px+10,py+10,5,5);
+                } 
+                else if(t==2) { 
+                    ctx.fillStyle='#01579b';ctx.fillRect(px,py,50,50);
+                    ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.lineWidth=2;
+                    ctx.beginPath(); const off = Math.sin(now/400 + x/2)*10;
+                    ctx.moveTo(px, py+25+off); ctx.lineTo(px+50, py+25-off); ctx.stroke();
+                }
+                else { 
+                    ctx.fillStyle = wallCol; ctx.fillRect(px, py, 50, 50);
+                    ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(px, py); ctx.lineTo(px+50, py); ctx.moveTo(px, py+25); ctx.lineTo(px+50, py+25);
+                    ctx.moveTo(px, py+50); ctx.lineTo(px+50, py+50);
+                    ctx.moveTo(px, py); ctx.lineTo(px, py+25); ctx.moveTo(px+25, py+25); ctx.lineTo(px+25, py+50); ctx.moveTo(px+50, py); ctx.lineTo(px+50, py+25);
+                    ctx.stroke();
+                }
+            }
+        }
+        
+        if(this.exit) {
+            ctx.save(); ctx.translate(this.exitPos.x, this.exitPos.y);
+            ctx.fillStyle='#000';ctx.beginPath();ctx.arc(0,0,30,0,6.28);ctx.fill();
+            ctx.strokeStyle='#795548'; ctx.lineWidth=4;
+            ctx.beginPath(); ctx.moveTo(-12,-30); ctx.lineTo(-12,30); ctx.moveTo(12,-30); ctx.lineTo(12,30);
+            for(let i=-2; i<=2; i++) { ctx.moveTo(-12, i*12); ctx.lineTo(12, i*12); } 
+            ctx.stroke();
+            ctx.fillStyle='#ffd700';ctx.font='14px serif';ctx.textAlign='center';
+            ctx.fillText(LANG[curLang].labels.exit,0,-40); 
+            ctx.fillText("⬇",0,0);
+            ctx.restore();
+        }
+
+        this.ents.forEach(e=>{
+            ctx.save(); ctx.translate(e.x,e.y);
+            if(e.draw)e.draw(ctx);
+            ctx.restore();
+        });
+        
+        this.texts.forEach(t=>{
+            ctx.save(); ctx.translate(t.x,t.y); t.draw(ctx); ctx.restore();
+        });
+        
+        // Cheat: Show arrow pointing to artifact/exit on player
+        if(this.cheats.findArtifact) {
+            ctx.save();
+            ctx.translate(this.p.x, this.p.y);
+            
+            // Determine target: artifact if not found, exit if found
+            let target;
+            if (this.exit) {
+                target = this.exitPos;
+            } else {
+                // Try to use artifactPos first
+                if (this.artifactPos) {
+                    target = this.artifactPos;
+                } else {
+                    // If artifactPos is not available, find the artifact coffin directly
+                    const artifactCoffin = this.ents.find(ent => ent.type === 'coffin' && ent.content === 'artifact');
+                    if (artifactCoffin) {
+                        target = {x: artifactCoffin.x, y: artifactCoffin.y};
+                    } else {
+                        ctx.restore();
+                        return;
+                    }
+                }
+            }
+            
+            // Calculate direction to target
+            const dx = target.x - this.p.x;
+            const dy = target.y - this.p.y;
+            const ang = Math.atan2(dy, dx);
+            
+            // Use same arrow style as compass but in yellow
+            ctx.rotate(ang); ctx.translate(70, 0);
+            ctx.shadowBlur=10; ctx.shadowColor='#ffd700';
+            ctx.fillStyle='#ffd700'; ctx.beginPath(); ctx.moveTo(15,0); ctx.lineTo(-10,10); ctx.lineTo(-10,-10); ctx.fill();
+            ctx.shadowBlur=0;
+            
+            ctx.restore();
+        }
+        
+        // Compass arrow logic: show if compass buff is active
+        if(this.p.buffs.compass>0) {
+            // Determine target: artifact if not found, exit if found
+            let target = null;
+            if(this.exit && this.exitPos) {
+                target = this.exitPos;
+            } else if(this.artifactPos) {
+                target = this.artifactPos;
+            }
+            
+            if(target) {
+                const dx=target.x-this.p.x, dy=target.y-this.p.y;
+                const ang=Math.atan2(dy,dx);
+                ctx.translate(this.p.x, this.p.y); ctx.rotate(ang); ctx.translate(70, 0);
+                ctx.shadowBlur=10; ctx.shadowColor='#ffd700';
+                ctx.fillStyle='#ffd700'; ctx.beginPath(); ctx.moveTo(15,0); ctx.lineTo(-10,10); ctx.lineTo(-10,-10); ctx.fill();
+                ctx.shadowBlur=0;
+            }
+        }
+
+        ctx.restore();
+        
+        if(this.p.buffs.candle <= 0 && !this.cheats.lightingMode) {
+            const g=ctx.createRadialGradient(w/2,h/2,30,w/2,h/2,this.p.sight);
+            g.addColorStop(0,'rgba(0,0,0,0)'); g.addColorStop(1,'rgba(0,0,0,0.98)');
+            ctx.fillStyle=g; ctx.fillRect(0,0,w,h);
+        }
+    }
+};
+
+// Initialize level select when page loads
+window.addEventListener('load', () => {
+    Game.initLevelSelect();
+});
+
+document.getElementById('start-btn-text').onclick=()=>{
+    document.getElementById('start-screen').style.display='none';
+    AudioSys.init(); Game.init();
+};
+</script>
+</body>
+</html>
